@@ -107,6 +107,23 @@ async function accessToken(config) {
   return res.json.access_token;
 }
 
+/** Safaricom's own wording stays in the server log; the person gets a short, safe message. */
+function darajaReason(body, fallback) {
+  const raw = String((body && (body.errorMessage || body.ResponseDescription)) || '');
+  if (/phone|msisdn|party/i.test(raw)) return 'Check the phone number and try again.';
+  if (/amount/i.test(raw)) return 'Check the amount and try again.';
+  if (/shortcode|short code|business/i.test(raw)) return 'Check the shortcode in your M-Pesa settings.';
+  return fallback;
+}
+
+function logDaraja(msg, res) {
+  const body = (res && res.json) || {};
+  console.warn(JSON.stringify({
+    t: new Date().toISOString(), level: 'warn', msg, http: res && res.status,
+    code: body.errorCode || body.ResponseCode, detail: body.errorMessage || body.ResponseDescription,
+  }));
+}
+
 async function daraja(config, path, body) {
   const token = await accessToken(config);
   return http('POST', `${hostFor(config)}${path}`, { headers: { Authorization: `Bearer ${token}` }, body });
@@ -158,9 +175,10 @@ async function registerC2bUrls(db, configId, urls) {
   const body = res.json || {};
   const success = res.ok && (String(body.ResponseCode) === '0' || /success/i.test(String(body.ResponseDescription || '')));
   if (success) await MpesaConfig.update(db, config.id, { c2b_registered_at: new Date() });
+  if (!success) logDaraja('M-Pesa C2B URL registration refused', res);
   return {
     ok: success,
-    message: body.ResponseDescription || body.errorMessage || (success ? 'URLs registered.' : 'Safaricom did not accept the URLs.'),
+    message: success ? 'URLs registered.' : `Safaricom did not accept the URLs. ${darajaReason(body, 'Check the shortcode and environment, then try again.')}`,
   };
 }
 
@@ -233,8 +251,9 @@ async function stkPush(db, user, { sale_id, phone, amount, branch_id }) {
   const res = await daraja(config, '/mpesa/stkpush/v1/processrequest', request);
   const body = res.json || {};
   if (!res.ok || String(body.ResponseCode) !== '0') {
+    logDaraja('M-Pesa STK push refused', res);
     throw ApiError.unprocessable(
-      `Could not send the M-Pesa prompt: ${body.errorMessage || body.ResponseDescription || 'Safaricom refused the request'}`,
+      `Could not send the M-Pesa prompt. ${darajaReason(body, 'Please try again in a moment.')}`,
       undefined,
       'stk_failed'
     );

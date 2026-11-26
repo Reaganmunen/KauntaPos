@@ -37,7 +37,7 @@
       var res = await K.apiFull('GET', '/sales' + qs);
       S.rows = Array.isArray(res.data) ? res.data : (res.data && res.data.rows) || []; S.pages = (res.meta && res.meta.pages) || 1;
       render();
-    } catch (ex) { box.textContent = ''; if (ex.message) K.notice(err, ex.status === 403 ? 'Your role does not include sales. Ask the shop owner for access.' : ex.message, 'err'); }
+    } catch (ex) { box.textContent = ''; if (KSafe(ex.message)) K.notice(err, ex.status === 403 ? 'Your role does not include sales. Ask the shop owner for access.' : KSafe(ex.message), 'err'); }
   }
 
   function empty() {
@@ -57,7 +57,7 @@
     try {
       var d = await R.load(s.id);
       if (what === 'print') R.print(d); else R.whatsapp(d, s.customer_phone);
-    } catch (ex) { K.toast(ex.message || 'Could not load that receipt', 'err'); }
+    } catch (ex) { K.toast(KSafe(ex.message) || 'Could not load that receipt', 'err'); }
   }
 
   function render() {
@@ -113,7 +113,7 @@
     try {
       if (!S.user) { var me = await K.identity(); S.user = me && me.user; }
       S.cur = await R.load(id, true); paintDetail();
-    } catch (ex) { body.textContent = ''; body.appendChild(K.el('p', ex.message || 'We could not load that sale.', 'note err')); }
+    } catch (ex) { body.textContent = ''; body.appendChild(K.el('p', KSafe(ex.message) || 'We could not load that sale.', 'note err')); }
   }
 
   function totalsRow(label, value, cls) { var r = K.el('div', undefined, cls || ''); r.appendChild(K.el('span', label)); r.appendChild(K.el('b', value, 'num')); return r; }
@@ -200,7 +200,7 @@
       $('#pmWaitText').textContent = 'Ask them to check their phone and enter their M-Pesa PIN. This page updates by itself.';
       watch(tx.id);
     } catch (ex) {
-      var msg = ex.message;
+      var msg = KSafe(ex.message);
       if (ex.code === 'mpesa_not_configured') msg = 'M-Pesa is not set up for this shop yet. Connect your till or paybill on the M-Pesa page first.';
       K.notice(err, msg, 'err');
     }
@@ -234,7 +234,7 @@
     try {
       await K.api('POST', '/sales/' + encodeURIComponent(S.cur.sale.id) + '/void', { reason: reason });
       $('#voidModal').close(); K.toast('Sale voided'); S.cur = await R.load(S.cur.sale.id, true); paintDetail(); load();
-    } catch (ex) { K.notice(err, ex.status === 403 ? 'Your role cannot void sales.' : ex.message, 'err'); }
+    } catch (ex) { K.notice(err, ex.status === 403 ? 'Your role cannot void sales.' : KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 

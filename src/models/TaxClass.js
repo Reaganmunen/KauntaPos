@@ -5,6 +5,7 @@ const BaseModel = require('./BaseModel');
 /** eTIMS tax codes (A exempt, B 16%, C zero-rated, D non-VAT, E 8%) seeded per tenant. */
 class TaxClass extends BaseModel {
   static table = 'tax_classes';
+  static nonNegative = ['rate'];
   static columns = ['code', 'name', 'rate', 'is_default'];
   static defaultOrder = 'code ASC';
 

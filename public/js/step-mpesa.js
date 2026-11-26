@@ -27,12 +27,12 @@
   async function test() {
     msg('Testing the connection...', 'ok');
     try { var r = await K.api('POST', '/mpesa/configs/' + cfg.id + '/test'); msg(r.message || (r.ok ? 'Connected to Safaricom.' : 'The connection failed.'), r.ok ? 'ok' : 'err'); return r.ok; }
-    catch (ex) { msg(ex.message, 'err'); return false; }
+    catch (ex) { msg(KSafe(ex.message), 'err'); return false; }
   }
   async function c2b() {
     msg('Registering with Safaricom...', 'ok');
     try { var r = await K.api('POST', '/mpesa/configs/' + cfg.id + '/register-c2b'); msg((r && r.message) || 'Payment URLs registered.', r && r.ok === false ? 'err' : 'ok'); show(await K.api('GET', '/mpesa/configs').then(function (l) { return (l || []).filter(function (x) { return x.id === cfg.id; })[0] || cfg; })); }
-    catch (ex) { msg(ex.message, 'err'); }
+    catch (ex) { msg(KSafe(ex.message), 'err'); }
   }
   $('#exTest').addEventListener('click', test);
   $('#exC2b').addEventListener('click', c2b);
@@ -54,11 +54,11 @@
       var ok = await test();
       if (ok) msg('Saved and connected to Safaricom. Next, press "Register payment URLs" so payments reach Kaunta.', 'ok');
       else msg('Saved, but the connection test failed. Check the keys and the environment, then save again.', 'err');
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 
   (async function () {
-    try { var list = await K.api('GET', '/mpesa/configs'); var active = (list || []).filter(function (c) { return c.is_active; }); show(active.filter(function (c) { return c.is_default; })[0] || active[0] || null); } catch (ex) { K.notice($('#mErr'), ex.message, 'err'); }
+    try { var list = await K.api('GET', '/mpesa/configs'); var active = (list || []).filter(function (c) { return c.is_active; }); show(active.filter(function (c) { return c.is_default; })[0] || active[0] || null); } catch (ex) { K.notice($('#mErr'), KSafe(ex.message), 'err'); }
   })();
 })();

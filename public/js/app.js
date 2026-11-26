@@ -50,7 +50,7 @@
     var j = null; try { j = await res.json(); } catch (e) { /* not JSON */ }
     if (!res.ok || !j || j.success === false) {
       var err = (j && j.error) || {};
-      var msg = err.message || 'Something went wrong. Please try again.';
+      var msg = window.KSafe(err.message) || 'Something went wrong. Please try again.';
       /* 402 subscription_expired = trial ended or plan lapsed; 403 account_suspended = locked by Kaunta.
          Either way the only page that still works is renew.html. */
       if (err.code === 'subscription_expired' || err.code === 'account_suspended') { toRenew(); var le = new Error(''); le.status = res.status; le.code = err.code; throw le; }
@@ -74,7 +74,7 @@
   }
 
   /* notice(box, 'text', 'ok' | 'err') */
-  function notice(box, text, kind) { box.textContent = text || ''; box.className = 'note ' + (kind || 'ok'); box.hidden = !text; }
+  function notice(box, text, kind) { box.textContent = kind === 'err' ? window.KSafe(text) : (text || ''); box.className = 'note ' + (kind || 'ok'); box.hidden = !text; }
   function busy(btn, on, label) { btn.disabled = on; if (label !== undefined) btn.dataset.label = btn.dataset.label || btn.textContent; btn.textContent = on ? (label || 'Working...') : (btn.dataset.label || btn.textContent); }
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
 
@@ -82,7 +82,7 @@
   var toasts = null;
   function toast(text, kind) {
     if (!toasts) { toasts = el('div', undefined, 'toasts'); toasts.setAttribute('role', 'status'); toasts.setAttribute('aria-live', 'polite'); document.body.appendChild(toasts); }
-    var t = el('div', undefined, 'toast' + (kind === 'err' ? ' err' : '')); t.appendChild(icon(kind === 'err' ? 'warning-circle' : 'check-circle')); t.appendChild(el('span', text));
+    var t = el('div', undefined, 'toast' + (kind === 'err' ? ' err' : '')); t.appendChild(icon(kind === 'err' ? 'warning-circle' : 'check-circle')); t.appendChild(el('span', kind === 'err' ? window.KSafe(text) : text));
     toasts.appendChild(t); setTimeout(function () { t.remove(); }, 2800);
   }
 

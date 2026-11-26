@@ -43,7 +43,7 @@
     var j = null; try { j = await res.json(); } catch (e) { /* not JSON */ }
     if (!res.ok || !j || j.success === false) {
       var err = (j && j.error) || {};
-      var e2 = fail(res.status === 429 ? 'Too many requests. Please wait a moment and try again.' : err.message || 'Something went wrong. Please try again.');
+      var e2 = fail(res.status === 429 ? 'Too many requests. Please wait a moment and try again.' : KSafe(err.message) || 'Something went wrong. Please try again.');
       e2.status = res.status; e2.code = err.code; throw e2;
     }
     return j;
@@ -175,7 +175,7 @@
       S.pages = meta.pages || 1; S.total = meta.total || grid.children.length; more.hidden = S.page >= S.pages;
       $('#secCount').textContent = S.total ? S.total + (S.total === 1 ? ' product' : ' products') : '';
       if (!grid.children.length) { msg.textContent = S.q || S.cat ? 'Nothing found. Try a different search or category.' : 'No products are listed yet. Check back soon.'; msg.className = 'msg'; msg.hidden = false; }
-    } catch (e) { if (reset) grid.textContent = ''; msg.textContent = e.message; msg.className = 'msg err'; msg.hidden = false; }
+    } catch (e) { if (reset) grid.textContent = ''; msg.textContent = KSafe(e.message); msg.className = 'msg err'; msg.hidden = false; }
   }
   $('#more').addEventListener('click', function () { S.page++; loadProducts(false); });
   $('#find').addEventListener('submit', function (e) { e.preventDefault(); S.q = $('#q').value.trim(); loadProducts(true); });
@@ -225,10 +225,10 @@
           var n = Math.max(1, Math.floor(Number(qty.input.value) || 1)); err.hidden = true; if (!cur) return;
           add.disabled = true;
           try { S.cart = await cartApi('POST', '/cart/items', { variant_id: cur.id, quantity: n }); paintCount(true); modal.close(); toast(p.name + ' added to your cart'); }
-          catch (e) { err.textContent = e.message; err.hidden = false; add.disabled = false; }
+          catch (e) { err.textContent = KSafe(e.message); err.hidden = false; add.disabled = false; }
         });
       });
-    } catch (e) { open('Product', function (b) { b.appendChild(note(e.message, 'err')); }); }
+    } catch (e) { open('Product', function (b) { b.appendChild(note(KSafe(e.message), 'err')); }); }
   }
 
   /* ---------- cart ---------- */
@@ -259,7 +259,7 @@
   }
   async function setQty(variantId, q) {
     try { S.cart = q > 0 ? await cartApi('PATCH', '/cart/items/' + encodeURIComponent(variantId), { quantity: q }) : await cartApi('DELETE', '/cart/items/' + encodeURIComponent(variantId)); paintCount(); openCart(); }
-    catch (e) { toast(e.message); }
+    catch (e) { toast(KSafe(e.message)); }
   }
   $('#cartBtn').addEventListener('click', openCart);
 
@@ -304,7 +304,7 @@
           var order = await cartApi('POST', '/checkout', body); S.cart = { items: [], total: 0 }; paintCount();
           store('kaunta.order.' + (slug || location.host), order.tracking_token);
           payOrder(order, phone.value.trim());
-        } catch (ex) { err.textContent = ex.message; err.hidden = false; go.disabled = false; go.textContent = 'Place order and pay with M-Pesa'; }
+        } catch (ex) { err.textContent = KSafe(ex.message); err.hidden = false; go.disabled = false; go.textContent = 'Place order and pay with M-Pesa'; }
       });
     });
   }
@@ -322,7 +322,7 @@
       async function send() {
         retry.hidden = true;
         try { var r = await api('POST', '/orders/' + encodeURIComponent(order.tracking_token) + '/pay', { phone: phone }); status.className = 'note'; status.textContent = r.message || 'Check your phone and enter your M-Pesa PIN.'; watch(); }
-        catch (e) { status.className = 'note err'; status.textContent = e.message; retry.hidden = false; }
+        catch (e) { status.className = 'note err'; status.textContent = KSafe(e.message); retry.hidden = false; }
       }
       async function watch() {
         for (var n = 0; n < 45; n++) {
@@ -371,14 +371,14 @@
   async function openTracked(token) {
     open('Your order', function (b) { b.appendChild(el('div', undefined, 'spin')); });
     try { showOrder(await api('GET', '/orders/' + encodeURIComponent(token)), false); }
-    catch (e) { open('Your order', function (b) { b.appendChild(note(e.message, 'err')); }); }
+    catch (e) { open('Your order', function (b) { b.appendChild(note(KSafe(e.message), 'err')); }); }
   }
 
   /* ---------- info pages ---------- */
   async function openPage(pslug, title) {
     open(title || 'Page', function (b) { b.appendChild(el('div', undefined, 'spin')); });
     try { var p = await api('GET', '/pages/' + encodeURIComponent(pslug)); open(p.title, function (b) { b.appendChild(el('p', p.content || '', 'desc')); }); }
-    catch (e) { open(title || 'Page', function (b) { b.appendChild(note(e.message, 'err')); }); }
+    catch (e) { open(title || 'Page', function (b) { b.appendChild(note(KSafe(e.message), 'err')); }); }
   }
 
   /* ---------- start ---------- */
@@ -397,7 +397,7 @@
     } catch (e) {
       if (e.status === 404 && !slug && /^(localhost|127\.|\[)/.test(location.hostname)) unavailable('To preview a shop on localhost, open this page as store.html?shop=your-shop-name. The shop must also be published.');
       else if (e.status === 404 || e.status === 400) unavailable(slug ? 'That shop was not found, or it is not published yet. Publish it from the Online store page in your dashboard.' : undefined);
-      else unavailable(e.message);
+      else unavailable(KSafe(e.message));
     }
   })();
 })();

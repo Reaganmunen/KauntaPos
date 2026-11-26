@@ -15,7 +15,7 @@ function can(...keys) {
     if (!req.user) return next(ApiError.unauthorized());
     const missing = keys.filter((k) => !has(req.user, k));
     if (missing.length) {
-      return next(ApiError.forbidden(`You do not have permission to do that (${missing.join(', ')})`, { missing }));
+      return next(ApiError.forbidden('You do not have permission to do that'));
     }
     return next();
   };
@@ -26,7 +26,7 @@ function canAny(...keys) {
   return (req, res, next) => {
     if (!req.user) return next(ApiError.unauthorized());
     if (keys.some((k) => has(req.user, k))) return next();
-    return next(ApiError.forbidden(`You do not have permission to do that (${keys.join(' or ')})`, { missing: keys }));
+    return next(ApiError.forbidden('You do not have permission to do that'));
   };
 }
 

@@ -100,7 +100,7 @@
     var P = window.KPrinter;
     if (P && P.get().mode === 'direct') {
       return P.printReceipt(data).catch(function (ex) {
-        K.toast('Could not print directly (' + (ex && ex.message ? ex.message : 'printer error') + '). Opening the print dialog instead.');
+        K.toast('Could not print directly (' + (ex && KSafe(ex.message) ? KSafe(ex.message) : 'printer error') + '). Opening the print dialog instead.');
         dialog(data);
       });
     }

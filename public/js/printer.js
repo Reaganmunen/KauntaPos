@@ -309,13 +309,13 @@
       b.addEventListener('click', async function () {
         err('');
         try { if (b.dataset.conn === 'usb') await connectUsb(); else await connectSerial(); K.toast('Printer connected'); }
-        catch (e) { if (e && e.name !== 'NotFoundError') err(e.message || 'Could not connect to the printer.'); }   // NotFoundError = the person closed the picker
+        catch (e) { if (e && e.name !== 'NotFoundError') err(KSafe(e.message) || 'Could not connect to the printer.'); }   // NotFoundError = the person closed the picker
         paint();
       });
     });
     q('[data-test]').addEventListener('click', async function () {
       err('');
-      try { await printTest(); } catch (e) { err(e.message || 'The test receipt did not print.'); }
+      try { await printTest(); } catch (e) { err(KSafe(e.message) || 'The test receipt did not print.'); }
     });
     d._paint = paint;
     return d;

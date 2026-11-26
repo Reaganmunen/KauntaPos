@@ -6,6 +6,7 @@ class Customer extends BaseModel {
   static table = 'customers';
   static softDelete = true;
   // balance is NOT writable: it is maintained by customer_ledger entries (database trigger)
+  static nonNegative = ['credit_limit'];
   static columns = [
     'name', 'phone', 'email', 'kra_pin', 'address', 'price_list_id',
     'credit_limit', 'loyalty_points', 'notes', 'is_active',

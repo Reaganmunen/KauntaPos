@@ -142,7 +142,7 @@
         if (opts.onChange) opts.onChange(out.url);
       } catch (ex) {
         if (mine !== token) return;
-        idle(); fail((ex && ex.status === 403) ? 'Your role does not include this. Ask the shop owner for access.' : (ex && ex.message) || 'We could not upload that picture.');
+        idle(); fail((ex && ex.status === 403) ? 'Your role does not include this. Ask the shop owner for access.' : (ex && KSafe(ex.message)) || 'We could not upload that picture.');
       } finally { pending = Math.max(0, pending - 1); }
     }
 

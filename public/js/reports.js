@@ -19,7 +19,7 @@
   function money(v) { return K.money(num(v)); }
   function sum(rows, key) { return (rows || []).reduce(function (t, r) { return t + num(r[key]); }, 0); }
   function rowsOf(d) { return Array.isArray(d) ? d : (d && (d.rows || d.data || d.items)) || []; }
-  function failText(ex) { return ex && ex.status === 403 ? 'Your role does not include this report.' : (ex && ex.message) || 'We could not load this.'; }
+  function failText(ex) { return ex && ex.status === 403 ? 'Your role does not include this report.' : (ex && KSafe(ex.message)) || 'We could not load this.'; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function compact(v) {
     var a = Math.abs(v), s = v < 0 ? '-' : '';

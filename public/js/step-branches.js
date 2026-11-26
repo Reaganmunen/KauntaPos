@@ -16,7 +16,7 @@
   /* ---------- helpers ---------- */
   function rowsOf(d) { return Array.isArray(d) ? d : (d && (d.rows || d.data || d.items)) || []; }
   function blank(v) { v = (v || '').trim(); return v === '' ? null : v; }
-  function failText(ex, fb) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && ex.message) || fb; }
+  function failText(ex, fb) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && KSafe(ex.message)) || fb; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function seenAt(t) {
     for (var i = 0; i < SEEN_KEYS.length; i++) { var v = t[SEEN_KEYS[i]]; if (v) { var d = new Date(v); if (!isNaN(d)) return d; } }

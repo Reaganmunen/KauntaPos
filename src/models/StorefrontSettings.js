@@ -5,6 +5,7 @@ const BaseModel = require('./BaseModel');
 /** One storefront configuration per tenant: branding, theme options, delivery and pickup switches. */
 class StorefrontSettings extends BaseModel {
   static table = 'storefront_settings';
+  static nonNegative = ['min_order_amount'];
   static columns = [
     'is_published', 'store_name', 'tagline', 'logo_url', 'favicon_url', 'theme_key', 'theme',
     'contact_phone', 'contact_email', 'whatsapp_number', 'address', 'social_links',

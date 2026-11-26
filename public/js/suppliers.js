@@ -13,7 +13,7 @@
   function day(d) { return d ? new Date(d).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function fact(label, value) { var f = K.el('div', undefined, 'fact'); f.appendChild(K.el('small', label)); f.appendChild(K.el('b', value)); return f; }
   function sectionTitle(t) { var h = K.el('b', t); h.style.display = 'block'; h.style.marginTop = '8px'; return h; }
-  function failText(ex, fallback) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && ex.message) || fallback; }
+  function failText(ex, fallback) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && KSafe(ex.message)) || fallback; }
   function blank(v) { v = (v || '').trim(); return v === '' ? null : v; }
   function terms(d) { var v = Number(d) || 0; return v > 0 ? v + (v === 1 ? ' day' : ' days') : 'On delivery'; }
 

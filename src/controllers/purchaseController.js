@@ -4,7 +4,7 @@
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/respond');
-const { requireFields, nonEmptyArray, positive } = require('../utils/validate');
+const { requireFields, nonEmptyArray, positive, nonNegative, percent } = require('../utils/validate');
 const { run, listBranch, pageParams } = require('../utils/context');
 const { audit } = require('../utils/audit');
 const { PurchaseOrder } = require('../models');
@@ -40,7 +40,9 @@ exports.create = asyncHandler(async (req, res) => {
   const items = nonEmptyArray(req.body.items, 'items');
   for (const item of items) {
     requireFields(item, ['variant_id', 'unit_cost']);
-    positive(item.quantity_ordered ?? item.quantity, 'item quantity');
+    positive(item.quantity_ordered ?? item.quantity, 'quantity');
+    nonNegative(item.unit_cost, 'unit_cost');
+    if (item.tax_rate !== undefined && item.tax_rate !== null && item.tax_rate !== '') percent(item.tax_rate, 'tax_rate');
   }
 
   const order = await run(req, async (db) => {

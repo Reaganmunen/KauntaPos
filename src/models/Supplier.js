@@ -4,6 +4,7 @@ const BaseModel = require('./BaseModel');
 
 class Supplier extends BaseModel {
   static table = 'suppliers';
+  static nonNegative = ['payment_terms_days'];
   static columns = [
     'name', 'contact_person', 'phone', 'email', 'kra_pin', 'address',
     'payment_terms_days', 'notes', 'is_active',

@@ -692,7 +692,7 @@ async function writeOffExpired(db, user, { batch_ids, note }) {
     try {
       assertBranchAccess(user, batch.branch_id);
     } catch (err) {
-      skipped.push({ batch_id: id, reason: err.message });
+      skipped.push({ batch_id: id, reason: 'You do not have access to that branch' });
       continue;
     }
     if (!batch.expiry_date || String(batch.expiry_date) >= today) {

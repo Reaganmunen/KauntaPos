@@ -69,7 +69,7 @@
       var res = await K.apiFull('GET', '/inventory' + qs, undefined, hdr());
       S.rows = Array.isArray(res.data) ? res.data : (res.data && res.data.rows) || []; S.pages = (res.meta && res.meta.pages) || 1;
       render();
-    } catch (ex) { $('#list').textContent = ''; if (ex.message) K.notice(err, ex.status === 403 ? 'Your role does not include stock levels. Ask the shop owner for access.' : ex.message, 'err'); }
+    } catch (ex) { $('#list').textContent = ''; if (KSafe(ex.message)) K.notice(err, ex.status === 403 ? 'Your role does not include stock levels. Ask the shop owner for access.' : KSafe(ex.message), 'err'); }
   }
   function refresh() { loadStats(); return load(); }
 
@@ -81,7 +81,7 @@
     body.appendChild(K.el('div', undefined, 'sk-row')); body.appendChild(K.el('div', undefined, 'sk-row')); d.showModal();
     var movements = [], batches = [];
     try { movements = (await K.api('GET', '/inventory/variants/' + encodeURIComponent(row.variant_id) + '/movements?' + bq() + '&limit=50', undefined, hdr())) || []; }
-    catch (ex) { body.textContent = ''; body.appendChild(K.el('p', ex.message || 'We could not load the history.', 'note err')); return; }
+    catch (ex) { body.textContent = ''; body.appendChild(K.el('p', KSafe(ex.message) || 'We could not load the history.', 'note err')); return; }
     try { batches = (await K.api('GET', '/inventory/variants/' + encodeURIComponent(row.variant_id) + '/batches?' + bq(), undefined, hdr())) || []; } catch (e) { /* batches are optional */ }
     body.textContent = '';
     var facts = K.el('div', undefined, 'facts');
@@ -170,7 +170,7 @@
       $('#adjDlg').close(); K.toast('Stock updated'); await refresh();
     } catch (ex) {
       if (ex.code === 'batch_required' || /batch/i.test(ex.message || '')) { S.forceBatch = true; paintBatch(); }
-      K.notice(err, ex.message, 'err');
+      K.notice(err, KSafe(ex.message), 'err');
     }
     K.busy(btn, false);
   });

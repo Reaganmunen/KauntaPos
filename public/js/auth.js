@@ -36,7 +36,7 @@
     if (!res.ok || (data && data.success === false)) {
       var err = data && data.error;
       /* Server-side faults (status 500 and up) never show technical wording to the person; the server logs the real cause. */
-      var friendly = res.status >= 500 ? 'We could not complete that right now. Please try again in a few minutes.' : (err && err.message);
+      var friendly = res.status >= 500 ? 'We could not complete that right now. Please try again in a few minutes.' : (err && KSafe(err.message));
       throw fail(friendly || 'Something went wrong. Please try again.', err && err.code, res.status);
     }
     return data && data.data;
@@ -134,7 +134,7 @@
       try {
         var session = await post('/auth/login', { shop: shop, identifier: id, password: pw });
         finish(session, 'password', id);
-      } catch (err) { say(msg, 'err', err.message); busy(submit, false); }
+      } catch (err) { say(msg, 'err', KSafe(err.message)); busy(submit, false); }
     });
 
     gBtn.addEventListener('click', async function () {
@@ -145,7 +145,7 @@
         var token = await googleToken();
         var session = await post('/auth/google/login', { shop: shop, access_token: token });
         finish(session, 'google');
-      } catch (err) { if (err.message) say(msg, 'err', err.message); busy(gBtn, false); }
+      } catch (err) { if (KSafe(err.message)) say(msg, 'err', KSafe(err.message)); busy(gBtn, false); }
     });
 
     // forgot password
@@ -163,7 +163,7 @@
       try {
         var d = await post('/auth/forgot-password', { shop: shop, identifier: id });
         say(fMsg, 'ok', (d && d.message) || 'If that account exists, a reset link has been sent.');
-      } catch (err) { say(fMsg, 'err', err.message); }
+      } catch (err) { say(fMsg, 'err', KSafe(err.message)); }
       busy(btn, false);
     });
   }
@@ -210,7 +210,7 @@
         var session = await post('/auth/register', Object.assign({}, shop, d));
         finish(session, 'password', d.owner_email || d.owner_phone);
       } catch (err) {
-        say(msg2, 'err', err.code === 'already_exists' ? 'That shop address or login is already taken. Go back and pick another address, or sign in.' : err.message);
+        say(msg2, 'err', err.code === 'already_exists' ? 'That shop address or login is already taken. Go back and pick another address, or sign in.' : KSafe(err.message));
         busy(sub, false);
       }
     });
@@ -221,7 +221,7 @@
         var token = await googleToken();
         var session = await post('/auth/google/register', Object.assign({}, shop, { access_token: token }));
         finish(session, 'google');
-      } catch (err) { if (err.message) say(msg2, 'err', err.message); busy(gb, false); }
+      } catch (err) { if (KSafe(err.message)) say(msg2, 'err', KSafe(err.message)); busy(gb, false); }
     });
   }
 })();

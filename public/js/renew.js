@@ -51,7 +51,7 @@
     var j = null; try { j = await res.json(); } catch (e) { /* not JSON */ }
     if (!res.ok || !j || j.success === false) {
       var err = (j && j.error) || {};
-      throw fail(res.status >= 500 && res.status !== 502 && res.status !== 503 ? 'Something went wrong on our side. Please try again in a moment.' : (err.message || 'Something went wrong. Please try again.'), err.code, res.status);
+      throw fail(res.status >= 500 && res.status !== 502 && res.status !== 503 ? 'Something went wrong on our side. Please try again in a moment.' : (KSafe(err.message) || 'Something went wrong. Please try again.'), err.code, res.status);
     }
     return j.data;
   }
@@ -124,7 +124,7 @@
       if (!r || !/^https:\/\/(checkout\.paystack\.com|[a-z0-9.-]*\.paystack\.(com|co))\//i.test(r.authorization_url || '')) throw fail('Paystack did not return a payment page. Please try again.');
       location.href = r.authorization_url;
     } catch (e) {
-      say('err', e.message); btn.disabled = false; btn.textContent = 'Pay with Paystack';
+      say('err', KSafe(e.message)); btn.disabled = false; btn.textContent = 'Pay with Paystack';
     }
   });
 
@@ -183,7 +183,7 @@
       show('vPay'); $('#ownerPane').hidden = true;
       $('#payTitle').textContent = 'We could not load this page';
       $('#payLead').textContent = '';
-      say('err', e.message || 'Something went wrong. Please reload.');
+      say('err', KSafe(e.message) || 'Something went wrong. Please reload.');
     }
   })();
 })();

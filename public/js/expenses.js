@@ -15,7 +15,7 @@
 
   /* ---------- helpers ---------- */
   function rowsOf(d) { return Array.isArray(d) ? d : (d && (d.rows || d.data || d.items)) || []; }
-  function failText(ex, fallback) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && ex.message) || fallback; }
+  function failText(ex, fallback) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && KSafe(ex.message)) || fallback; }
   function blank(v) { v = (v || '').trim(); return v === '' ? null : v; }
   function iso(d) { return d ? String(d).slice(0, 10) : ''; }
   function day(d) { return d ? new Date(d).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }

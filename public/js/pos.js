@@ -59,7 +59,7 @@
       if (d && d.scale_barcode) scaleCfg = d.scale_barcode;
       promos = (d && d.promotions) || [];
       if (d && d.truncated) K.notice(err, 'You have a very large catalogue, so only the first products are loaded. Use search to find the rest.', 'ok');
-    } catch (ex) { catalog = []; K.notice(err, ex.message, 'err'); }
+    } catch (ex) { catalog = []; K.notice(err, KSafe(ex.message), 'err'); }
     buildGroups(); renderCats(); renderGrid();
   }
   async function loadCats() {
@@ -494,7 +494,7 @@
       } else if (ex.code === 'shift_required') {
         $('#payDlg').close(); openShiftDialog('Your shop requires an open shift before selling.');
       } else {
-        K.notice(err, ex.message + (ex.code === 'insufficient_stock' ? ' Remove it from the sale, or add stock first.' : ''), 'err');
+        K.notice(err, KSafe(ex.message) + (ex.code === 'insufficient_stock' ? ' Remove it from the sale, or add stock first.' : ''), 'err');
       }
     }
     btn.disabled = false; btn.textContent = 'Complete sale';
@@ -533,7 +533,7 @@
         K.toast('That M-Pesa sale was already paid. Find it under Sales.');
         return true;
       }
-      K.toast(ex.message || 'Could not cancel the M-Pesa sale yet');
+      K.toast(KSafe(ex.message) || 'Could not cancel the M-Pesa sale yet');
       return false;
     }
   }
@@ -597,9 +597,9 @@
     } catch (ex) {
       if (ex.code === 'shift_required') { $('#payDlg').close(); openShiftDialog('Your shop requires an open shift before selling.'); }
       else if (ex.code === 'already_paid' && pending) {
-        try { var s2 = await K.api('GET', '/sales/' + encodeURIComponent(pending.saleId)); var p2 = pending; pending = null; stkUuid = null; polling++; finish(s2, { method: 'mpesa', amount: p2.total }); } catch (e2) { stkMsg(ex.message, 'err'); }
+        try { var s2 = await K.api('GET', '/sales/' + encodeURIComponent(pending.saleId)); var p2 = pending; pending = null; stkUuid = null; polling++; finish(s2, { method: 'mpesa', amount: p2.total }); } catch (e2) { stkMsg(KSafe(ex.message), 'err'); }
       }
-      else stkMsg(ex.message + (ex.code === 'insufficient_stock' ? ' Remove it from the sale, or add stock first.' : ''), 'err');
+      else stkMsg(KSafe(ex.message) + (ex.code === 'insufficient_stock' ? ' Remove it from the sale, or add stock first.' : ''), 'err');
     }
     go.disabled = false; $('#mpPhone').disabled = false;
   });
@@ -626,7 +626,7 @@
   $('#print').addEventListener('click', async function () {
     var err = $('#doneErr'); K.notice(err, '');
     try { await window.KReceipt.print(await window.KReceipt.load(lastSaleId, true)); }
-    catch (ex) { K.notice(err, ex.message, 'err'); }
+    catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
   });
   $('#printerBtn').addEventListener('click', function () { window.KPrinter.openSettings(); });
 
@@ -695,7 +695,7 @@
       shift = await K.api('POST', '/shifts/open', { opening_float: K.num($('#float').value), terminal_id: terminal ? terminal.id : undefined }, hdr()); shiftKnown = true; paintShift();
       $('#shiftDlg').close(); K.toast('Shift opened');
       if (cart.length) $('#charge').click();
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     btn.disabled = false;
   });
 
@@ -720,7 +720,7 @@
           branchId = sel.value; saleUuid = null; paintHeld(); renderCart(); loadCatalog();
         });
       }
-    } catch (ex) { K.notice($('#loadErr'), ex.message, 'err'); }
+    } catch (ex) { K.notice($('#loadErr'), KSafe(ex.message), 'err'); }
     paintHeld();
     K.avatar($('#shopAv'), null, K.session.tenant && K.session.tenant.name); K.avatar($('#meAv'), null, K.session.user && K.session.user.name);
     $('#shopName').textContent = (K.session.tenant && K.session.tenant.name) || 'Your shop';

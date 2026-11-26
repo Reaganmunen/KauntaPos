@@ -50,7 +50,7 @@
       var res = await K.apiFull('GET', '/products' + qs);
       S.rows = Array.isArray(res.data) ? res.data : (res.data && res.data.rows) || []; S.pages = (res.meta && res.meta.pages) || 1;
       render();
-    } catch (ex) { box.textContent = ''; if (ex.message) K.notice(err, ex.status === 403 ? 'Your role does not include products. Ask the shop owner for access.' : ex.message, 'err'); }
+    } catch (ex) { box.textContent = ''; if (KSafe(ex.message)) K.notice(err, ex.status === 403 ? 'Your role does not include products. Ask the shop owner for access.' : KSafe(ex.message), 'err'); }
   }
 
   function empty() {
@@ -137,7 +137,7 @@
         var vi = S.vinfo[v.id]; var c = K.el('td'); if (vi) { var tg = stockTag({ track: vi.track, qty: vi.qty }); c.appendChild(tg); } r.appendChild(c); tbody.appendChild(r);
       });
       tb.appendChild(tbody); sc.appendChild(tb); card.appendChild(sc); body.appendChild(card);
-    } catch (ex) { body.textContent = ''; body.appendChild(K.el('p', ex.message || 'We could not load that product.', 'note err')); }
+    } catch (ex) { body.textContent = ''; body.appendChild(K.el('p', KSafe(ex.message) || 'We could not load that product.', 'note err')); }
   }
 
   /* ---------- add one ---------- */
@@ -149,7 +149,7 @@
   $('#pPhoto').addEventListener('change', async function () {
     var f = this.files && this.files[0]; K.notice($('#oneErr'), '');
     if (!f) return;
-    try { photo = await K.photo(f, { max: 800 }); } catch (ex) { photo = null; K.notice($('#oneErr'), ex.message, 'err'); }
+    try { photo = await K.photo(f, { max: 800 }); } catch (ex) { photo = null; K.notice($('#oneErr'), KSafe(ex.message), 'err'); }
     this.value = ''; paintPhoto();
   });
   $('#pPhotoX').addEventListener('click', function () { photo = null; paintPhoto(); });
@@ -189,7 +189,7 @@
       await K.api('POST', '/products', body, headers);
       $('#oneForm').reset(); photo = null; paintPhoto(); paintWeighToggle(); $('#addSheet').close(); K.toast(name + ' saved');
       S.page = 1; await loadExtras(); load();
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 
@@ -249,7 +249,7 @@
         imported += res.imported || 0;
         (res.errors || []).forEach(function (x) { failed.push({ row: x.row + i + 1, name: x.name, error: x.error }); }); /* +1: row 1 of the file is the header */
       }
-    } catch (ex) { K.notice(err, (imported ? imported + ' imported before it stopped. ' : '') + ex.message, 'err'); }
+    } catch (ex) { K.notice(err, (imported ? imported + ' imported before it stopped. ' : '') + KSafe(ex.message), 'err'); }
     if (imported) { K.notice(info, imported + ' product' + (imported === 1 ? '' : 's') + ' imported.' + (failed.length ? ' ' + failed.length + ' could not be imported (below).' : ''), 'ok'); rows = []; $('#file').value = ''; btn.disabled = true; S.page = 1; loadExtras().then(load); }
     failed.slice(0, 50).forEach(function (f) { var li = K.el('li'); li.appendChild(K.el('span', 'Row ' + f.row + (f.name ? ' (' + f.name + ')' : '') + ': ' + f.error)); list.appendChild(li); });
     list.hidden = !failed.length;
@@ -266,7 +266,7 @@
   }
   $('#ePhoto').addEventListener('change', async function () {
     var f = this.files && this.files[0]; K.notice($('#eErr'), ''); if (!f) return;
-    try { ed.photo = await K.photo(f, { max: 800 }); } catch (ex) { ed.photo = null; K.notice($('#eErr'), ex.message, 'err'); }
+    try { ed.photo = await K.photo(f, { max: 800 }); } catch (ex) { ed.photo = null; K.notice($('#eErr'), KSafe(ex.message), 'err'); }
     this.value = ''; paintEditPhoto();
   });
   $('#ePhotoX').addEventListener('click', function () { ed.photo = null; ed.removePhoto = true; paintEditPhoto(); });
@@ -367,7 +367,7 @@
       if (ed.photo) { var up = await K.api('POST', '/media', { data: ed.photo }); await K.api('POST', '/products/' + id + '/images', { url: up.url, alt_text: name, is_primary: true }); }
       $('#editSheet').close(); K.toast(name + ' updated'); await loadExtras(); await load();
       var row = S.rows.filter(function (x) { return x.id === p.id; })[0]; if (row) openDetail(row);
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 
@@ -376,7 +376,7 @@
     if (!window.confirm('Delete "' + p.name + '"? It disappears from the till and your store. Past sales keep their receipts.')) return;
     var btn = this; btn.disabled = true; K.notice($('#eErr'), '');
     try { await K.api('DELETE', '/products/' + encodeURIComponent(p.id)); $('#editSheet').close(); K.toast(p.name + ' deleted'); await load(); }
-    catch (ex) { K.notice($('#eErr'), ex.message, 'err'); }
+    catch (ex) { K.notice($('#eErr'), KSafe(ex.message), 'err'); }
     btn.disabled = false;
   });
 
@@ -450,7 +450,7 @@
     var n = KScale.normalize(readScale()), btn = $('#scSave'); if (!n.ok) return K.notice($('#scErr'), n.error, 'err');
     K.busy(btn, true, 'Saving...');
     try { var s = await K.api('PATCH', '/tenant/settings', { scale_barcode: n.config }); scaleSaved = (s && s.scale_barcode) || n.config; $('#scaleDlg').close(); K.toast('Scale label settings saved'); }
-    catch (ex) { K.notice($('#scErr'), ex.status === 403 ? 'Only the shop owner or a manager can change this.' : ex.message, 'err'); }
+    catch (ex) { K.notice($('#scErr'), ex.status === 403 ? 'Only the shop owner or a manager can change this.' : KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 

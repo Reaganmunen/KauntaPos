@@ -20,7 +20,7 @@
   function rowsOf(d) { return Array.isArray(d) ? d : (d && (d.rows || d.data || d.items)) || []; }
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function blank(v) { v = (v || '').trim(); return v === '' ? null : v; }
-  function failText(ex, fb) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && ex.code === 'feature_disabled' ? 'The online store is not switched on for your shop.' : (ex && ex.message) || fb); }
+  function failText(ex, fb) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && ex.code === 'feature_disabled' ? 'The online store is not switched on for your shop.' : (ex && KSafe(ex.message)) || fb); }
   function when(d) { return d ? new Date(d).toLocaleString('en-KE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
   function localInput(iso) { if (!iso) return ''; var d = new Date(iso); if (isNaN(d)) return ''; function p(n) { return ('0' + n).slice(-2); } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
   function isoFrom(v) { if (!v) return null; var d = new Date(v); return isNaN(d) ? null : d.toISOString(); }

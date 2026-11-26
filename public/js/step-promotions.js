@@ -35,7 +35,7 @@
     var box = $('#list'); box.textContent = '';
     for (var i = 0; i < 4; i++) box.appendChild(K.el('div', undefined, 'sk-row'));
     try { S.rows = (await K.api('GET', '/promotions')) || []; render(); }
-    catch (ex) { box.textContent = ''; K.notice(err, ex.status === 403 ? 'Your role does not include promotions. Ask the shop owner for access.' : ex.message, 'err'); }
+    catch (ex) { box.textContent = ''; K.notice(err, ex.status === 403 ? 'Your role does not include promotions. Ask the shop owner for access.' : KSafe(ex.message), 'err'); }
   }
   function emptyState(filtered) {
     var e = K.el('div', undefined, 'empty card'), ic = K.el('span', undefined, 'ic lg'); ic.appendChild(K.icon('seal-percent')); e.appendChild(ic);
@@ -156,7 +156,7 @@
       $('#pStart').value = localInput(p.starts_at); $('#pEnd').value = localInput(p.ends_at);
       (p.items || []).forEach(function (i) { S.chosen[i.variant_id] = i.product_name + (i.variant_name && i.variant_name !== 'Default' ? ' - ' + i.variant_name : ''); });
       paintChosen();
-    } catch (ex) { K.notice($('#pErr'), ex.message, 'err'); }
+    } catch (ex) { K.notice($('#pErr'), KSafe(ex.message), 'err'); }
   }
   $('#openNew').addEventListener('click', function () { openForm(null); });
 
@@ -172,14 +172,14 @@
     try {
       if (S.editing) await K.api('PATCH', '/promotions/' + encodeURIComponent(S.editing), body); else await K.api('POST', '/promotions', body);
       $('#pSheet').close(); K.toast(name + ' saved'); load();
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
   $('#pDelete').addEventListener('click', async function () {
     if (!S.editing || !window.confirm('Delete "' + $('#pName').value.trim() + '"? Receipts already printed keep its name.')) return;
     var btn = this; btn.disabled = true;
     try { await K.api('DELETE', '/promotions/' + encodeURIComponent(S.editing)); $('#pSheet').close(); K.toast('Promotion deleted'); load(); }
-    catch (ex) { K.notice($('#pErr'), ex.message, 'err'); }
+    catch (ex) { K.notice($('#pErr'), KSafe(ex.message), 'err'); }
     btn.disabled = false;
   });
 

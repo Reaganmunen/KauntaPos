@@ -16,7 +16,7 @@
 
   function friendly(e) {
     if (e.status === 403) return 'Your role does not include reports. Ask the shop owner for access.';
-    if (e.status === 402 || e.code === 'subscription_inactive') return e.message;
+    if (e.status === 402 || e.code === 'subscription_inactive') return KSafe(e.message);
     return 'We could not load your numbers right now. Please try again in a few minutes.';
   }
 
@@ -114,7 +114,7 @@
   async function load() {
     var box = $('#err'); box.hidden = true;
     try { render(await K.api('GET', '/reports/dashboard' + (branchId ? '?branch_id=' + encodeURIComponent(branchId) : ''))); }
-    catch (e) { if (e.message) { $('#errText').textContent = friendly(e); box.hidden = false; } }
+    catch (e) { if (KSafe(e.message)) { $('#errText').textContent = friendly(e); box.hidden = false; } }
   }
   $('#retry').addEventListener('click', load);
 

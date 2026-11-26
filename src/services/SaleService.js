@@ -103,7 +103,7 @@ async function priceLines(db, { items, customer, tenant, user, trusted }) {
       const asked = Number(item.unit_price);
       if (!Number.isFinite(asked) || asked < 0) throw ApiError.unprocessable('unit_price must be 0 or more');
       if (!trusted && asked < listPrice - EPS && !mayDo(user, 'pos.discount')) {
-        throw ApiError.forbidden('You do not have permission to sell below the listed price (pos.discount)');
+        throw ApiError.forbidden('You do not have permission to sell below the listed price');
       }
       base = asked;
       priceLocked = true;

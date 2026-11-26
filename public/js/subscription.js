@@ -137,7 +137,7 @@
       sub = await K.api('GET', '/tenant/subscription');
     } catch (ex) {
       $('#stFacts').textContent = ''; $('#usList').textContent = ''; $('#mdList').textContent = '';
-      showError(err, 'Could not load your plan. ' + (ex.message || ''), loadSub);
+      showError(err, 'Could not load your plan. ' + (KSafe(ex.message) || ''), loadSub);
       return false;
     }
     renderStatus(sub); renderUsage(sub.usage); renderModules(sub);
@@ -173,7 +173,7 @@
     var err = $('#plErr'); err.hidden = true;
     $('#plBody').textContent = '';
     try { plans = await K.api('GET', '/tenant/plans'); if (!Array.isArray(plans)) plans = []; }
-    catch (ex) { plans = []; showError(err, 'Could not load the plans. ' + (ex.message || ''), function () { loadPlans().then(afterPlans); }); return false; }
+    catch (ex) { plans = []; showError(err, 'Could not load the plans. ' + (KSafe(ex.message) || ''), function () { loadPlans().then(afterPlans); }); return false; }
     renderPlans();
     return true;
   }
@@ -223,7 +223,7 @@
         if (!r || typeof r.authorization_url !== 'string' || r.authorization_url.indexOf('https://') !== 0) throw new Error('Could not open the payment page.');
         window.location.href = r.authorization_url;
         return; /* leaving the page: keep the button busy */
-      } catch (ex) { K.notice(err, ex.message, 'err'); }
+      } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
       K.busy(btn, false);
     });
   }
@@ -238,7 +238,7 @@
     for (var i = 0; i < 6; i++) {
       var r;
       try { r = await K.api('GET', '/tenant/subscription/paystack/verify?reference=' + encodeURIComponent(ref)); }
-      catch (ex) { K.notice(box, ''); K.notice(err, ex.message, 'err'); return; }
+      catch (ex) { K.notice(box, ''); K.notice(err, KSafe(ex.message), 'err'); return; }
       if (r.status === 'confirmed') { K.notice(box, 'Payment received. Your plan is active. Thank you!', 'ok'); loadSub(); loadHistory(); return; }
       if (r.status === 'failed') { K.notice(box, ''); K.notice(err, 'The payment did not go through. You have not been charged. Please try again.', 'err'); loadHistory(); return; }
       if (r.status === 'review') { K.notice(box, ''); K.notice(err, 'We received your payment but need to check it. Please contact Kaunta support.', 'err'); return; }
@@ -288,7 +288,7 @@
     var err = $('#hiErr'); err.hidden = true;
     var rows;
     try { rows = await K.api('GET', '/tenant/subscription/payments?limit=10'); }
-    catch (ex) { showError(err, 'Could not load your payments. ' + (ex.message || ''), loadHistory); return; }
+    catch (ex) { showError(err, 'Could not load your payments. ' + (KSafe(ex.message) || ''), loadHistory); return; }
     if (!Array.isArray(rows)) rows = [];
     var body = $('#hiBody'); body.textContent = '';
     $('#hiEmpty').hidden = rows.length > 0;
@@ -322,7 +322,7 @@
         $('#pyCode').value = ''; $('#pyNote').value = '';
         K.notice(ok, 'Sent. Kaunta will confirm your payment shortly, and your plan updates as soon as it is confirmed.', 'ok');
         loadSub(); loadHistory();
-      } catch (ex) { K.notice(err, ex.message, 'err'); }
+      } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
       K.busy(btn, false);
     });
   }

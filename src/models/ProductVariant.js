@@ -5,6 +5,7 @@ const BaseModel = require('./BaseModel');
 class ProductVariant extends BaseModel {
   static table = 'product_variants';
   static softDelete = true;
+  static nonNegative = ['cost_price', 'selling_price', 'wholesale_price', 'reorder_level'];
   static columns = [
     'product_id', 'name', 'sku', 'barcode', 'option_values', 'cost_price', 'selling_price',
     'wholesale_price', 'reorder_level', 'is_default', 'is_active',

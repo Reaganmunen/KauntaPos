@@ -32,7 +32,7 @@
     var j = null; try { j = await res.json(); } catch (e) { /* not JSON */ }
     if (!res.ok || !j || j.success === false) {
       var err = (j && j.error) || {};
-      var x = new Error(res.status === 429 ? 'Too many messages. Please wait a moment.' : err.message || 'Something went wrong. Please try again.');
+      var x = new Error(res.status === 429 ? 'Too many messages. Please wait a moment.' : KSafe(err.message) || 'Something went wrong. Please try again.');
       x.status = res.status; x.code = err.code; throw x;
     }
     return j.data;
@@ -75,7 +75,7 @@
         var out = await call('POST', '/chat/threads', { name: name.value, phone: phone.value, message: msg.value, product_slug: S.product ? S.product.slug : undefined });
         S.token = out.token; S.name = name.value.trim(); S.last = 0; store(KEY, JSON.stringify({ token: S.token, name: S.name })); S.product = null;
         showThread(); render(out.messages);
-      } catch (ex) { err.textContent = ex.message; err.hidden = false; go.disabled = false; go.textContent = 'Send message'; }
+      } catch (ex) { err.textContent = KSafe(ex.message); err.hidden = false; go.disabled = false; go.textContent = 'Send message'; }
     });
     m.appendChild(f); setTimeout(function () { (name.value ? msg : name).focus(); }, 50);
   }
@@ -98,7 +98,7 @@
         ta.value = ''; ta.style.height = 'auto'; S.product = null; render([sent]);
       } catch (ex) {
         if (ex.status === 404) { forget(); showStart(); return; }
-        note(ex.message);
+        note(KSafe(ex.message));
       }
       S.sending = false; send.disabled = false; ta.focus();
     });

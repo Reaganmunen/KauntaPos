@@ -9,6 +9,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const { ok } = require('../utils/respond');
 const { nonEmptyArray } = require('../utils/validate');
+const { publicError } = require('../middleware/errorHandler');
 const { run, branchId, isRestricted } = require('../utils/context');
 const { assertSaleRights } = require('../utils/saleGuards');
 const SaleService = require('../services/SaleService');
@@ -57,7 +58,8 @@ exports.pushSales = asyncHandler(async (req, res) => {
         });
       } catch (err) {
         await db.query('ROLLBACK TO SAVEPOINT sync_sale');
-        out.push({ client_uuid: sale.client_uuid, ok: false, code: err.status || 500, error: err.message });
+        const shown = publicError(err, req);
+        out.push({ client_uuid: sale.client_uuid, ok: false, code: shown.status, error: shown.message });
       }
     }
     return out;

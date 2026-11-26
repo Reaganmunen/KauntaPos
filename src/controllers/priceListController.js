@@ -4,7 +4,7 @@
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const { ok } = require('../utils/respond');
-const { requireFields, nonEmptyArray } = require('../utils/validate');
+const { requireFields, nonEmptyArray, nonNegative, positive } = require('../utils/validate');
 const { run } = require('../utils/context');
 const { audit } = require('../utils/audit');
 const { makeCrud } = require('../utils/crud');
@@ -21,7 +21,11 @@ exports.getItems = asyncHandler(async (req, res) => {
 // PUT /price-lists/:id/items  { items: [{ variant_id, price, min_quantity }] }  (insert or update)
 exports.setItems = asyncHandler(async (req, res) => {
   const items = nonEmptyArray(req.body.items, 'items');
-  for (const item of items) requireFields(item, ['variant_id', 'price']);
+  for (const item of items) {
+    requireFields(item, ['variant_id', 'price']);
+    nonNegative(item.price, 'price');
+    if (item.min_quantity !== undefined && item.min_quantity !== null && item.min_quantity !== '') positive(item.min_quantity, 'min_quantity');
+  }
 
   const result = await run(req, async (db) => {
     const list = await PriceList.findById(db, req.params.id);

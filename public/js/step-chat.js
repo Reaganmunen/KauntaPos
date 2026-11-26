@@ -60,7 +60,7 @@
       K.notice($('#listErr'), ''); renderList(rows || []);
     } catch (e) {
       if (e.code === 'feature_disabled') K.notice($('#listErr'), 'The online store is not switched on for your shop, so there are no chats.', 'err');
-      else K.notice($('#listErr'), e.message, 'err');
+      else K.notice($('#listErr'), KSafe(e.message), 'err');
     }
   }
 
@@ -80,7 +80,7 @@
     st.addEventListener('click', async function () {
       st.disabled = true;
       try { var u = await K.api('PUT', '/chat/threads/' + t.id + '/status', { status: t.status === 'open' ? 'closed' : 'open' }); S.cur = u; paintHead(u); loadList(); }
-      catch (e) { K.toast(e.message, 'err'); st.disabled = false; }
+      catch (e) { K.toast(KSafe(e.message), 'err'); st.disabled = false; }
     });
     acts.appendChild(st);
     h.appendChild(back); h.appendChild(who); h.appendChild(acts);
@@ -119,7 +119,7 @@
       try {
         var m = await K.api('POST', '/chat/threads/' + S.cur.id + '/messages', { body: text });
         ta.value = ''; ta.style.height = 'auto'; addMessages([m]); loadList();
-      } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      } catch (ex) { err.textContent = KSafe(ex.message); err.hidden = false; }
       S.sending = false; send.disabled = false; ta.focus();
     });
     return ta;
@@ -136,7 +136,7 @@
       $('#inbox').classList.add('open-conv');
       loadList(); if (window.matchMedia('(min-width: 861px)').matches) ta.focus();
       S.timer = setInterval(pollOpen, OPEN_MS);
-    } catch (e) { K.notice($('#listErr'), e.message, 'err'); }
+    } catch (e) { K.notice($('#listErr'), KSafe(e.message), 'err'); }
   }
   async function pollOpen() {
     if (!S.cur || document.hidden) return;
@@ -201,7 +201,7 @@
         try { await P.reg.showNotification('Alerts are on', { body: 'You will be notified here when a customer sends a message.', icon: '/img/icon-192.png', tag: 'kaunta-test' }); } catch (e) { /* the toast below is enough */ }
         K.toast('Alerts are on for this device');
       }
-    } catch (e) { K.toast(e.message || 'Could not change alerts. Please try again.', 'err'); }
+    } catch (e) { K.toast(KSafe(e.message) || 'Could not change alerts. Please try again.', 'err'); }
     finally { P.busy = false; btn.disabled = false; paintPush(); }
   });
 

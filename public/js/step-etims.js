@@ -39,12 +39,12 @@
         paintReceiptsLink();
       }
       else K.notice(err, 'Saved, but Digitax did not accept the key' + (r && r.message ? ': ' + r.message : '.') + ' Check it and try again.', 'err');
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 
   (async function () {
-    try { paint(await K.api('GET', '/etims/config')); } catch (ex) { K.notice($('#eErr'), ex.message, 'err'); }
+    try { paint(await K.api('GET', '/etims/config')); } catch (ex) { K.notice($('#eErr'), KSafe(ex.message), 'err'); }
     paintReceiptsLink();
   })();
 })();

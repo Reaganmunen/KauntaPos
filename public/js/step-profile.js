@@ -19,7 +19,7 @@
   function wire(state, fileId, rmId, repaint, opts, errBox) {
     $(fileId).addEventListener('change', async function () {
       var f = this.files && this.files[0]; K.notice(errBox, ''); if (!f) return;
-      try { state.pending = await K.photo(f, opts); state.changed = true; } catch (ex) { K.notice(errBox, ex.message, 'err'); }
+      try { state.pending = await K.photo(f, opts); state.changed = true; } catch (ex) { K.notice(errBox, KSafe(ex.message), 'err'); }
       this.value = ''; repaint();
     });
     $(rmId).addEventListener('click', function () { state.pending = null; state.changed = true; repaint(); });
@@ -44,7 +44,7 @@
       me.url = u.avatar_url || null; me.pending = null; me.changed = false; repaintMe();
       K.patchSession(function (s) { if (s.user) { s.user.name = u.full_name; s.user.full_name = u.full_name; } });
       K.notice(ok, 'Saved.', 'ok');
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 
@@ -62,12 +62,12 @@
       var note = 'Saved.';
       if (logo.changed && $('#sfLogo').checked) {
         try { await K.api('PUT', '/storefront/settings', { logo_url: t.logo_url || null }); note = 'Saved. The logo is on your online store too.'; }
-        catch (ex2) { note = 'Saved. The online store logo was not changed (' + ex2.message + ')'; }
+        catch (ex2) { note = 'Saved. The online store logo was not changed (' + KSafe(ex2.message) + ')'; }
       }
       logo.url = t.logo_url || null; logo.pending = null; logo.changed = false; repaintLogo();
       K.patchSession(function (s) { if (s.tenant) s.tenant.name = t.name; });
       K.notice(ok, note, 'ok');
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 
@@ -81,7 +81,7 @@
     if (b !== $('#pwNew2').value) return K.notice(err, 'The two new passwords do not match.', 'err');
     K.busy(btn, true, 'Changing...');
     try { await K.api('POST', '/auth/change-password', { current_password: a, new_password: b }); ['#pwOld', '#pwNew', '#pwNew2'].forEach(function (s) { $(s).value = ''; }); K.notice(ok, 'Password changed.', 'ok'); }
-    catch (ex) { K.notice(err, ex.message, 'err'); }
+    catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 

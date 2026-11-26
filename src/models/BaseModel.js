@@ -1,6 +1,7 @@
 'use strict';
 
 const { slugify } = require('../utils/slugify');
+const { nonNegative } = require('../utils/validate');
 
 /**
  * Base class for all models.
@@ -17,6 +18,7 @@ class BaseModel {
   static table = null;
   static columns = [];            // writable columns
   static jsonColumns = [];        // jsonb columns (JS objects/arrays are JSON.stringify'd)
+  static nonNegative = [];        // numeric columns that may be 0 but never below (checked with a clear message before the database sees them)
   static tenantScoped = true;     // table has tenant_id
   static softDelete = false;      // table has deleted_at
   static filterable = null;       // defaults to ['id', ...columns]
@@ -30,6 +32,7 @@ class BaseModel {
     for (const col of this.columns) {
       if (data[col] === undefined) continue;
       const value = data[col];
+      if (value !== null && this.nonNegative.includes(col)) nonNegative(value, col);
       out[col] = this.jsonColumns.includes(col) && value !== null ? JSON.stringify(value) : value;
     }
     return out;

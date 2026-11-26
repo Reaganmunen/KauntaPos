@@ -84,7 +84,7 @@
     try { S.cur = await K.api('GET', '/shifts/current'); S.curKnown = true; renderCurrent(); }
     catch (e) {
       S.cur = null; S.curKnown = false; renderCurrent();
-      if (e.status && e.status !== 403 && e.message) { var box = $('#current'); var n = el('p', e.message, 'note err'); box.appendChild(n); }
+      if (e.status && e.status !== 403 && KSafe(e.message)) { var box = $('#current'); var n = el('p', KSafe(e.message), 'note err'); box.appendChild(n); }
     }
   }
 
@@ -119,7 +119,7 @@
       S.rows = j.data || []; S.pages = (j.meta && j.meta.pages) || 1; renderList();
     } catch (e) {
       $('#histWrap').textContent = '';
-      K.notice($('#listErr'), e.status === 403 ? 'Your role does not include shifts. Ask the shop owner for access.' : (e.message || 'We could not load shifts. Please try again.'), 'err');
+      K.notice($('#listErr'), e.status === 403 ? 'Your role does not include shifts. Ask the shop owner for access.' : (KSafe(e.message) || 'We could not load shifts. Please try again.'), 'err');
       $('#pager').hidden = true;
     }
   }
@@ -141,7 +141,7 @@
     $('#dBody').innerHTML = '<ul class="rows"><li class="sk-row"></li><li class="sk-row"></li><li class="sk-row"></li></ul>';
     $('#dClose').hidden = true; $('#dClose').dataset.id = id; openDialog($('#detail'));
     try { renderDetail(await K.api('GET', '/shifts/' + encodeURIComponent(id))); }
-    catch (e) { $('#dBody').innerHTML = '<p class="note err">' + esc(e.message || 'We could not load this shift.') + '</p>'; }
+    catch (e) { $('#dBody').innerHTML = '<p class="note err">' + esc(KSafe(e.message) || 'We could not load this shift.') + '</p>'; }
   }
   function renderDetail(d) {
     var row = S.rows.filter(function (r) { return r.id === d.id; })[0] || {};
@@ -199,7 +199,7 @@
     try {
       await K.api('POST', '/shifts/open', body, hdr(branch));
       $('#openDlg').close(); K.toast('Shift opened'); reload();
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     btn.disabled = false;
   });
 
@@ -225,7 +225,7 @@
     try {
       await K.api('POST', '/shifts/' + encodeURIComponent(S.cur.id) + '/cash', { movement_type: S.cashType, amount: amount, reason: why });
       $('#cashDlg').close(); K.toast(MOVES[S.cashType].label + ' saved'); loadCurrent();
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     btn.disabled = false;
   });
 
@@ -243,7 +243,7 @@
     try {
       var d = await K.api('GET', '/shifts/' + encodeURIComponent(id));
       S.closeExpected = num(d.expected_cash); $('#xExpected').textContent = money(S.closeExpected); $('#xCount').focus();
-    } catch (ex) { K.notice($('#xErr'), ex.message || 'We could not load this shift.', 'err'); }
+    } catch (ex) { K.notice($('#xErr'), KSafe(ex.message) || 'We could not load this shift.', 'err'); }
   }
   $('#xCount').addEventListener('input', paintDiff);
   $('#closeForm').addEventListener('submit', async function (e) {
@@ -259,7 +259,7 @@
       var v = num(r && r.variance);
       K.toast(Math.abs(v) < 0.005 ? 'Shift closed. The cash balances.' : 'Shift closed. ' + (v > 0 ? 'Over by ' : 'Short by ') + money(Math.abs(v)));
       await reload(); openDetail(S.closeId);
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     btn.disabled = false;
   });
 

@@ -72,7 +72,7 @@
       var rows = Array.isArray(res.data) ? res.data : (res.data && res.data.rows) || [];
       S.pages = (res.meta && res.meta.pages) || 1;
       render(rows);
-    } catch (ex) { $('#list').textContent = ''; if (ex.message) K.notice(err, ex.status === 403 ? 'Your role does not include online orders. Ask the shop owner for access.' : ex.message, 'err'); }
+    } catch (ex) { $('#list').textContent = ''; if (KSafe(ex.message)) K.notice(err, ex.status === 403 ? 'Your role does not include online orders. Ask the shop owner for access.' : KSafe(ex.message), 'err'); }
   }
   function refresh() { loadCounts(); return load(true); }
 
@@ -130,7 +130,7 @@
     body.appendChild(K.el('div', undefined, 'sk-row')); body.appendChild(K.el('div', undefined, 'sk-row'));
     if (!d.open) d.showModal();
     try { S.cur = await K.api('GET', '/online-orders/' + encodeURIComponent(row.id)); paintDetail(S.cur); }
-    catch (ex) { body.textContent = ''; body.appendChild(K.el('p', ex.message || 'We could not load that order.', 'note err')); }
+    catch (ex) { body.textContent = ''; body.appendChild(K.el('p', KSafe(ex.message) || 'We could not load that order.', 'note err')); }
   }
   async function reloadCur() { S.cur = await K.api('GET', '/online-orders/' + encodeURIComponent(S.cur.id)); paintDetail(S.cur); }
   async function setStatus(to, reason) {
@@ -143,7 +143,7 @@
     if (a.k === 'cancel') { $('#xWhy').value = ''; K.notice($('#xErr'), ''); $('#cancelDlg').showModal(); return; }
     S.busy = true; btn.disabled = true;
     try { await setStatus(a.to); K.toast('Order updated'); }
-    catch (ex) { K.notice($('#listErr'), ex.message, 'err'); btn.disabled = false; }
+    catch (ex) { K.notice($('#listErr'), KSafe(ex.message), 'err'); btn.disabled = false; }
     S.busy = false;
   }
 
@@ -163,7 +163,7 @@
     try {
       await K.api('POST', PAY_PATH(S.cur.sale_id), { method: 'cash', amount: due, tendered: got }, S.cur.branch_id ? { 'X-Branch-Id': S.cur.branch_id } : undefined);
       $('#payDlg').close(); K.toast('Payment recorded'); await reloadCur(); refresh();
-    } catch (ex) { K.notice(err, ex.message, 'err'); }
+    } catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 
@@ -174,7 +174,7 @@
     if (!why) return K.notice(err, 'Please give a reason.', 'err');
     K.busy(btn, true, 'Cancelling...');
     try { await setStatus('cancelled', why); $('#cancelDlg').close(); K.toast('Order cancelled'); }
-    catch (ex) { K.notice(err, ex.message, 'err'); }
+    catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
     K.busy(btn, false);
   });
 

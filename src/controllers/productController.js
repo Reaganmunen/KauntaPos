@@ -7,7 +7,8 @@
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/respond');
-const { requireFields, nonEmptyArray } = require('../utils/validate');
+const { requireFields, nonEmptyArray, nonNegative } = require('../utils/validate');
+const { publicError } = require('../middleware/errorHandler');
 const { run, branchId, pageParams, toBool } = require('../utils/context');
 const { audit } = require('../utils/audit');
 const { assertWithinLimit, remainingQuota } = require('../utils/limits');
@@ -46,6 +47,12 @@ function variantSpecsFrom(body) {
     scale_plu: body.scale_plu,
     extra_barcodes: body.extra_barcodes,
   }];
+}
+
+// Opening stock is not a column, so the model cannot check it: 0 or more, and a real number.
+function checkOpeningQuantity(spec) {
+  const q = spec && spec.opening_quantity;
+  if (q !== undefined && q !== null && q !== '') nonNegative(q, 'opening_quantity');
 }
 
 // SKU / barcode are unique per shop even for deleted variants, so free them when removing.
@@ -99,6 +106,7 @@ exports.create = asyncHandler(async (req, res) => {
   const body = req.body;
   const branch = branchId(req, { required: false });
   const specs = variantSpecsFrom(body).map(cleanVariantCodes);
+  specs.forEach(checkOpeningQuantity);
   // opening stock needs a branch to be booked into: fail loudly instead of quietly dropping it
   if (
     !branch && body.track_stock !== false && body.product_type !== 'service' &&
@@ -204,6 +212,7 @@ exports.listVariants = asyncHandler(async (req, res) => {
 // POST /products/:id/variants  { name, sku, barcode, option_values, cost_price, selling_price, ... }
 exports.createVariant = asyncHandler(async (req, res) => {
   requireFields(req.body, ['name']);
+  checkOpeningQuantity(req.body);
   const variant = await run(req, async (db) => {
     const product = await Product.findById(db, req.params.id);
     if (!product) throw ApiError.notFound('Product not found');
@@ -442,6 +451,7 @@ exports.bulkImport = asyncHandler(async (req, res) => {
         );
 
         if (row.carton_barcode) await VariantBarcode.replaceFor(db, product.variants[0].id, [{ barcode: row.carton_barcode, label: 'Carton', pack_quantity: row.carton_quantity || 1 }], row.barcode);
+        checkOpeningQuantity(row);
         const qty = Number(row.opening_quantity || 0);
         if (qty > 0 && branch && product.track_stock) {
           await InventoryService.openingStock(db, req.user, {
@@ -455,7 +465,7 @@ exports.bulkImport = asyncHandler(async (req, res) => {
         imported += 1;
       } catch (err) {
         await db.query('ROLLBACK TO SAVEPOINT import_row');
-        errors.push({ row: i + 1, name: row.name || null, error: err.message });
+        errors.push({ row: i + 1, name: row.name || null, error: publicError(err, req).message });
       }
     }
 

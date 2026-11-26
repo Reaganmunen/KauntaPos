@@ -31,7 +31,7 @@
   function sectionTitle(t) { var h = K.el('b', t); h.style.display = 'block'; h.style.marginTop = '8px'; return h; }
   function owedOf(o) { return Math.max(0, r2(Number(o.total) - Number(o.amount_paid))); }
   function asList(d) { return Array.isArray(d) ? d : (d && (d.rows || d.data)) || []; }
-  function failText(ex, fallback) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && ex.message) || fallback; }
+  function failText(ex, fallback) { return ex && ex.status === 403 ? 'Your role does not include this. Ask the shop owner for access.' : (ex && KSafe(ex.message)) || fallback; }
 
   /* ---------- list ---------- */
   function empty() {

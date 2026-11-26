@@ -24,7 +24,7 @@ function assertSaleRights(user, sale) {
   if ((hasDiscount(sale) || items.some(hasDiscount)) && !mayDo(user, 'pos.discount')) missing.push('pos.discount');
   if (sale && sale.prescription && !mayDo(user, 'pharmacy.dispense')) missing.push('pharmacy.dispense');
   if (missing.length) {
-    throw ApiError.forbidden(`You do not have permission to do that (${missing.join(', ')})`, { missing });
+    throw ApiError.forbidden('You do not have permission to do that');
   }
 }
 
