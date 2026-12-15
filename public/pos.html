@@ -8,6 +8,7 @@
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/logo-mark.svg">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -30,6 +31,7 @@
       <kbd class="hide-s" aria-hidden="true">/</kbd>
     </div>
     <div class="top-r">
+      <button class="chip" id="netBtn" type="button" hidden title="Connection and sales waiting to sync"><i class="ph ph-wifi-slash"></i><span id="netText">Offline</span><span class="tag" id="netCount" hidden>0</span></button>
       <button class="icon-btn" id="printerBtn" type="button" aria-label="Receipt printer" title="Receipt printer"><i class="ph ph-printer"></i></button>
       <button class="chip" id="tillBtn" type="button" title="This device"><i class="ph ph-cash-register"></i><span id="tillText">Till</span></button>
       <button class="chip" id="shiftBtn" type="button" hidden><i class="ph ph-clock"></i><span id="shiftText">Shift</span></button>
@@ -50,6 +52,7 @@
       </div>
     </div>
     <p class="note err" id="loadErr" hidden></p>
+    <p class="note warn" id="offNote" hidden></p>
     <div class="pgrid2" id="grid" role="list"></div>
     <div class="empty" id="empty" hidden><span class="ic lg"><i class="ph ph-package"></i></span><b id="emptyTitle">Nothing here</b><p id="emptyText"></p></div>
   </section>
@@ -163,10 +166,21 @@
   </div>
 </dialog>
 
+<dialog class="modal" id="syncDlg" aria-labelledby="syncTitle">
+  <div class="dlg">
+    <div class="row"><h2 class="grow" id="syncTitle">Sales waiting to sync</h2><button class="icon-btn sm" type="button" data-close aria-label="Close"><i class="ph ph-x"></i></button></div>
+    <p class="muted" id="syncSummary"></p>
+    <ul class="held-list" id="syncList"></ul>
+    <p class="note err" id="syncErr" hidden></p>
+    <div class="actions"><button class="btn primary" id="syncNow" type="button"><i class="ph ph-arrows-clockwise"></i>Sync now</button></div>
+  </div>
+</dialog>
+
 <script src="js/config.js"></script>
 <script src="js/scale-barcode.js"></script>
 <script src="js/promo-engine.js"></script>
 <script src="js/app.js"></script>
+<script src="js/offline.js"></script>
 <script src="js/receipt.js"></script>
 <script src="js/printer.js"></script>
 <script src="js/pos.js"></script>

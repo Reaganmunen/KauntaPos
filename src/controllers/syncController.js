@@ -107,10 +107,33 @@ exports.catalog = asyncHandler(async (req, res) => {
         LIMIT 5000`,
       [branch, since]
     );
-    const t = await db.query('SELECT settings FROM tenants WHERE id = current_tenant_id()');
-    const scale = KScale.normalize(t.rows[0] && t.rows[0].settings && t.rows[0].settings.scale_barcode);
+    const t = await db.query(
+      `SELECT settings, name, logo_url, legal_name, kra_pin, vat_registered, phone, email, address, currency
+         FROM tenants WHERE id = current_tenant_id()`
+    );
+    const tenant = t.rows[0] || {};
+    const settings = tenant.settings || {};
+    const scale = KScale.normalize(settings.scale_barcode);
     const promotions = await Promotion.activeFor(db, { branchId: branch, at: new Date(), includeUpcoming: true });
-    return { rows, promotions, scale_barcode: scale.ok ? scale.config : { ...scale.config, enabled: false } };
+    return {
+      rows,
+      promotions,
+      scale_barcode: scale.ok ? scale.config : { ...scale.config, enabled: false },
+      // what the till needs to price a sale and print a receipt without the server (offline selling)
+      pricing: { prices_include_tax: settings.prices_include_tax !== false, vat_registered: Boolean(tenant.vat_registered) },
+      business: {
+        name: tenant.name,
+        logo_url: tenant.logo_url,
+        legal_name: tenant.legal_name,
+        kra_pin: tenant.kra_pin,
+        vat_registered: tenant.vat_registered,
+        phone: tenant.phone,
+        email: tenant.email,
+        address: tenant.address,
+        currency: tenant.currency,
+        receipt_footer: settings.receipt_footer || null,
+      },
+    };
   });
 
   return ok(res, {
@@ -119,6 +142,8 @@ exports.catalog = asyncHandler(async (req, res) => {
     truncated: data.rows.length === 5000, // call again with since = the last changed_at
     scale_barcode: data.scale_barcode,    // how this shop's scale prints price/weight labels
     promotions: data.promotions,          // offers the till prices by itself (see public/js/promo-engine.js)
+    pricing: data.pricing,                // tax settings, so the till can total a sale offline
+    business: data.business,              // shop details for receipts printed offline
     items: data.rows,
   });
 });

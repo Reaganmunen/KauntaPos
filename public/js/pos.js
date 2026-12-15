@@ -11,14 +11,22 @@
    Offers (buy 2 get 1, bundles, limited-time discounts): the catalogue carries the shop's promotions and promo-engine.js prices
    them in the cart with the same code the server uses when the sale is saved.
 
+   Offline selling (offline.js, sw.js): the till page opens with no internet, the catalogue, offers, tax settings and shop
+   details are kept on the device, and a sale that cannot reach the server is priced here, saved in the outbox with its
+   client_uuid, and printed as a provisional receipt. It is sent to POST /sync/sales when the connection returns, and
+   sending it twice is harmless. Cash, card and a typed-in M-Pesa receipt code work offline; the M-Pesa prompt (STK push) does not.
+
    Earlier: products are grouped (one card per product, variants inside), a details sheet opens on tap,
    category filters come from GET /categories?all=true (optional), and sales can be held on this device. */
 (function () {
   'use strict';
   var K = window.KApp; if (!K) return;
+  var KO = window.KOffline;
+  if (!KO) { K.toast('Offline support did not load. The till needs internet.', 'err'); KO = { isOffline: function () { return false; }, count: function () { return 0; }, onChange: function () {}, setOffline: function () {}, saveCatalog: function () { return Promise.resolve(); }, loadCatalog: function () { return Promise.resolve(null); }, applyPending: function (b, i) { return Promise.resolve(i); }, adjustStock: function () { return Promise.resolve(); }, setMeta: function () { return Promise.resolve(); }, getMeta: function () { return Promise.resolve(null); }, queueSale: function () { return Promise.reject(new Error('Offline support is not available.')); }, list: function () { return Promise.resolve([]); }, isSyncing: function () { return false; }, lastSync: function () { return null; }, sync: function () { return Promise.resolve({}); }, probe: function () { return Promise.resolve(); }, retry: function () { return Promise.resolve(); }, discard: function () { return Promise.resolve(); }, claim: function () { return Promise.resolve(); } }; }
   var $ = function (s) { return document.querySelector(s); };
 
   var promos = [];
+  var pricing = { prices_include_tax: true, vat_registered: false }, business = null, lastLocal = null, catalogAt = null;
   var scaleCfg = (window.KScale ? window.KScale.normalize({}).config : { enabled: false });
   var catalog = [], groups = [], cats = {}, cart = [], branchId = null, shift = null, shiftKnown = false;
   var saleUuid = null, lastSaleId = null, method = 'cash', due = 0, catFilter = 'all', view = 'grid', detailToken = 0;
@@ -53,17 +61,40 @@
   async function loadCatalog() {
     var err = $('#loadErr'); K.notice(err, '');
     if (!branchId) { K.notice(err, 'Your shop has no active branch to sell from.', 'err'); return; }
+    var d = null;
     try {
-      var d = await K.api('GET', '/sync/catalog', undefined, hdr());
-      catalog = ((d && d.items) || []).filter(function (i) { return !i.removed; });
-      if (d && d.scale_barcode) scaleCfg = d.scale_barcode;
-      promos = (d && d.promotions) || [];
-      if (d && d.truncated) K.notice(err, 'You have a very large catalogue, so only the first products are loaded. Use search to find the rest.', 'ok');
-    } catch (ex) { catalog = []; K.notice(err, KSafe(ex.message), 'err'); }
-    buildGroups(); renderCats(); renderGrid();
+      d = await K.api('GET', '/sync/catalog', undefined, hdr(), { timeout: 15000 });
+      KO.setOffline(false);
+      await KO.saveCatalog(branchId, d);   /* keep a copy for the next time the internet is down */
+      catalogAt = new Date().toISOString();
+      useCatalog(d);
+      /* the server's stock does not include sales still waiting to be sent, so take those off */
+      catalog = await KO.applyPending(branchId, catalog);
+    } catch (ex) {
+      if (ex.offline) {
+        KO.setOffline(true);
+        var saved = await KO.loadCatalog(branchId);
+        if (saved) {
+          catalogAt = saved.meta.saved_at;
+          useCatalog({ items: saved.items, promotions: saved.meta.promotions, scale_barcode: saved.meta.scale_barcode, pricing: saved.meta.pricing, business: saved.meta.business, truncated: saved.meta.truncated });
+        } else { catalog = []; K.notice(err, 'You are offline and this device has no saved products yet. Connect to the internet once, open the till, and the products will be saved for offline use.', 'err'); }
+      } else { catalog = []; K.notice(err, KSafe(ex.message), 'err'); }
+    }
+    buildGroups(); renderCats(); renderGrid(); paintNet();
+  }
+  function useCatalog(d) {
+    catalog = ((d && d.items) || []).filter(function (i) { return !i.removed; });
+    if (d && d.scale_barcode) scaleCfg = d.scale_barcode;
+    promos = (d && d.promotions) || [];
+    if (d && d.pricing) pricing = d.pricing;
+    if (d && d.business) business = d.business;
+    if (d && d.truncated) K.notice($('#loadErr'), 'You have a very large catalogue, so only the first products are loaded. Use search to find the rest.', 'ok');
   }
   async function loadCats() {
-    try { var list = await K.api('GET', '/categories?all=true'); (list || []).forEach(function (c) { cats[c.id] = c.name; }); } catch (e) { /* the till works without category names */ }
+    var list = null;
+    try { list = await K.api('GET', '/categories?all=true'); KO.setMeta('cats', list || []); }
+    catch (e) { list = await KO.getMeta('cats'); /* offline, or no permission: the till works without category names */ }
+    (list || []).forEach(function (c) { cats[c.id] = c.name; });
     renderCats(); renderGrid();
   }
 
@@ -457,7 +488,7 @@
   $('#charge').addEventListener('click', async function () {
     if (!cart.length) return;
     if (pending && !(await abandonPending())) return;   /* an earlier M-Pesa prompt is still live: wait for it */
-    due = total(); saleUuid = saleUuid || K.uuid();
+    due = KO.isOffline() ? localSale().total : total(); saleUuid = saleUuid || K.uuid();   /* offline there is no server to add tax, so total it here */
     $('#tendered').value = String(due); $('#mpRef').value = ''; $('#cardRef').value = '';
     $('#mpPhone').value = ''; $('#mpManual').open = false; K.notice($('#stkStatus'), ''); $('#stkGo').disabled = false; $('#mpPhone').disabled = false;
     paintDue(); setMethod('cash'); $('#payGo').disabled = false;
@@ -481,14 +512,19 @@
 
     if (pending && !(await abandonPending())) return K.notice(err, 'An M-Pesa prompt is still waiting for the customer. Wait a moment, then try again.', 'err');
     btn.disabled = true; btn.textContent = 'Completing...';
+    var payload = { client_uuid: saleUuid || (saleUuid = K.uuid()), items: cart.map(function (l) { return { variant_id: l.variant_id, quantity: l.qty }; }), payments: [pay] };
+    if ($('#note').value.trim()) payload.notes = $('#note').value.trim();
+    if (terminal) payload.terminal_id = terminal.id;
     try {
-      var payload = { client_uuid: saleUuid || (saleUuid = K.uuid()), items: cart.map(function (l) { return { variant_id: l.variant_id, quantity: l.qty }; }), payments: [pay] };
-      if ($('#note').value.trim()) payload.notes = $('#note').value.trim();
-      if (terminal) payload.terminal_id = terminal.id;
-      var sale = await K.api('POST', '/sales', payload, hdr());
+      /* Already know the server is out of reach? Skip the wait. Otherwise try it, and give up on a dead connection after 12 seconds
+         (if the server did get the sale, the same client_uuid makes the later sync a harmless repeat). */
+      if (KO.isOffline()) { var off = new Error('offline'); off.offline = true; throw off; }
+      var sale = await K.api('POST', '/sales', payload, hdr(), { timeout: 12000 });
       finish(sale, pay);
     } catch (ex) {
-      if (ex.code === 'payment_required' && ex.details && Number(ex.details.total) > 0) {
+      if (ex.offline) {
+        await sellOffline(payload, pay, err);
+      } else if (ex.code === 'payment_required' && ex.details && Number(ex.details.total) > 0) {
         due = round2(ex.details.total); paintDue(); if (method === 'cash') $('#tendered').value = String(due); paintChange();
         K.notice(err, 'The total is ' + K.money(due) + ' once tax is added. Check the amount and complete the sale again.', 'err');
       } else if (ex.code === 'shift_required') {
@@ -500,6 +536,59 @@
     btn.disabled = false; btn.textContent = 'Complete sale';
   });
 
+  /* ---------- selling offline ---------- */
+  /* Prices the cart the way the server does (SaleService: line discount from offers, then tax inside or on top of the price),
+     so the total, the payment and the receipt agree with what the server works out when the sale is sent. */
+  function localSale() {
+    var P = priced(), incl = pricing.prices_include_tax !== false, vat = Boolean(pricing.vat_registered);
+    var items = [], sub = 0, disc = 0, tax = 0, tot = 0;
+    cart.forEach(function (l, i) {
+      var it = catalog.filter(function (c) { return c.variant_id === l.variant_id; })[0] || {};
+      var gross = round2(l.qty * l.price), hit = P.byKey[i], d = hit ? round2(hit.discount) : 0, rate = vat ? Number(it.tax_rate) || 0 : 0;
+      var taxable = round2(gross - d), t, lt;
+      if (incl) { t = round2(taxable * rate / (100 + rate)); lt = taxable; } else { t = round2(taxable * rate / 100); lt = round2(taxable + t); }
+      sub += gross; disc += d; tax += t; tot += lt;
+      items.push({ product_name: l.name, variant_name: l.variant || '', quantity: l.qty, unit_abbr: l.weighed ? l.unit : null, unit_price: l.price, discount_amount: d, tax_amount: t, line_total: lt, promo_name: hit ? hit.name : null, promo_discount: hit ? d : 0, modifiers: [] });
+    });
+    return { items: items, subtotal: round2(sub), discount_total: round2(disc), tax_total: round2(tax), total: round2(tot) };
+  }
+
+  /* The same shape GET /sales/:id/receipt returns, so receipt.js prints it unchanged. The number is a placeholder:
+     the real one is given when the server saves the sale. */
+  function localReceipt(L, pay, soldAt, uuid) {
+    var biz = Object.assign({ name: (K.session.tenant && K.session.tenant.name) || '' }, business || {});
+    biz.receipt_footer = 'PROVISIONAL RECEIPT. The official receipt number is issued when this sale reaches the server. ' + (biz.receipt_footer || 'Thank you for shopping with us.');
+    var u = K.session.user || {}, tendered = pay.method === 'cash' ? K.num(pay.tendered) : 0;
+    return {
+      business: biz,
+      sale: {
+        sale_number: 'PENDING-' + String(uuid).replace(/-/g, '').slice(0, 6).toUpperCase(), sale_type: 'sale', status: 'completed', sold_at: soldAt,
+        cashier_name: u.full_name || u.name || '', items: L.items, subtotal: L.subtotal, discount_total: L.discount_total, tax_total: L.tax_total, total: L.total,
+        payments: [{ method: pay.method, amount: L.total, reference: pay.reference || null, status: 'completed' }],
+        amount_paid: L.total, balance_due: 0, change_due: Math.max(tendered - L.total, 0)
+      }
+    };
+  }
+
+  async function sellOffline(payload, pay, err) {
+    var L = localSale();
+    /* offline we cannot ask the server for the total, so a shop whose prices exclude tax is shown the final amount first */
+    if (Math.abs(L.total - due) > 0.004) {
+      due = L.total; paintDue(); if (method === 'cash') $('#tendered').value = String(due); paintChange();
+      return K.notice(err, 'You are offline. The total is ' + K.money(due) + ' once tax is added. Check the amount and complete the sale again.', 'err');
+    }
+    pay.amount = L.total;
+    var soldAt = new Date().toISOString(), receipt = localReceipt(L, pay, soldAt, payload.client_uuid);
+    try {
+      await KO.queueSale({ client_uuid: payload.client_uuid, branch_id: branchId, payload: payload, receipt: receipt, total: L.total, method: pay.method, sold_at: soldAt });
+    } catch (ex) {
+      return K.notice(err, 'This sale could not be saved on this device, so it was not completed. Do not hand over the goods. Free some storage or reconnect to the internet, then try again.', 'err');
+    }
+    await KO.adjustStock(branchId, cart.map(function (l) { return { variant_id: l.variant_id, qty: l.qty }; }));
+    KO.setOffline(true);
+    finish({ id: null, sale_number: receipt.sale.sale_number, total: L.total }, pay, receipt);
+  }
+
 
   /* ---------- M-Pesa prompt (STK push) ---------- */
   /* The sale is saved unpaid first (status open + awaiting_payment), the prompt goes to the customer's phone,
@@ -510,8 +599,15 @@
 
   async function loadTillInfo() {
     var el = $('#mpDetails'), key = branchId || '_';
-    try { if (!tillCache[key]) tillCache[key] = await K.api('GET', '/mpesa/till-info', undefined, hdr()); }
-    catch (ex) { tillCache[key] = { configured: false }; }
+    try { if (!tillCache[key]) tillCache[key] = await K.api('GET', '/mpesa/till-info', undefined, hdr(), { timeout: 8000 }); }
+    catch (ex) {
+      if (ex.offline) {   /* do not remember "not set up": it is just the internet */
+        el.hidden = false; el.className = 'note';
+        el.textContent = 'You are offline, so an M-Pesa prompt cannot be sent. Open the box below and enter the receipt code from the customer\'s message.';
+        $('#stkGo').disabled = true; $('#mpManual').open = true; return;
+      }
+      tillCache[key] = { configured: false };
+    }
     var t = tillCache[key]; el.hidden = false; el.className = 'note';
     if (!t || !t.configured) {
       el.textContent = 'M-Pesa is not set up for this shop yet. Ask the owner to add it under M-Pesa settings. You can still enter a receipt code below.';
@@ -569,6 +665,7 @@
   $('#mpPhone').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('#stkGo').click(); } });
   $('#stkGo').addEventListener('click', async function () {
     var phone = $('#mpPhone').value.trim(), go = $('#stkGo');
+    if (KO.isOffline()) return stkMsg('You are offline, so a prompt cannot be sent. Open "Customer already paid?" and enter the receipt code.', 'err');
     if (!/^(?:\+?254|0)?[17]\d{8}$/.test(phone.replace(/[\s-]/g, ''))) return stkMsg('Enter a valid Safaricom number, e.g. 0712 345 678.', 'err');
     stkMsg(''); K.notice($('#payErr'), ''); go.disabled = true; $('#mpPhone').disabled = true;
     try {
@@ -606,13 +703,13 @@
   /* Closing the modal with an unpaid prompt cancels that sale (refused for 3 minutes while the customer could still approve). */
   $('#payDlg').addEventListener('close', function () { if (pending) { polling++; abandonPending(); } });
 
-  function finish(sale, pay) {
-    lastSaleId = sale.id;
+  function finish(sale, pay, local) {
+    lastSaleId = sale.id; lastLocal = local || null;
     cart.forEach(function (l) { catalog.forEach(function (it) { if (it.variant_id === l.variant_id && tracked(it)) it.quantity_on_hand = (Number(it.quantity_on_hand) || 0) - l.qty; }); });
     var paid = Number(sale.total) || due, change = pay.method === 'cash' ? Math.max(K.num(pay.tendered) - paid, 0) : 0;
-    $('#doneTitle').textContent = 'Sale ' + (sale.sale_number || '') + ' complete';
+    $('#doneTitle').textContent = local ? 'Sale saved offline' : 'Sale ' + (sale.sale_number || '') + ' complete';
     $('#doneAmt').textContent = K.money(paid);
-    $('#doneText').textContent = 'Paid by ' + (pay.method === 'mpesa' ? 'M-Pesa' : pay.method);
+    $('#doneText').textContent = 'Paid by ' + (pay.method === 'mpesa' ? 'M-Pesa' : pay.method) + (local ? '. Saved on this device and sent to the server when the internet is back.' : '');
     var chg = $('#doneChange'); chg.hidden = !(change > 0.005); chg.textContent = 'Give change: ' + K.money(change);
     K.notice($('#doneErr'), '');
     cart = []; saleUuid = null; buildGroups(); renderCats(); renderCart(); renderGrid();
@@ -625,7 +722,7 @@
   /* ---------- receipt ---------- */
   $('#print').addEventListener('click', async function () {
     var err = $('#doneErr'); K.notice(err, '');
-    try { await window.KReceipt.print(await window.KReceipt.load(lastSaleId, true)); }
+    try { await window.KReceipt.print(lastLocal || await window.KReceipt.load(lastSaleId, true)); }
     catch (ex) { K.notice(err, KSafe(ex.message), 'err'); }
   });
   $('#printerBtn').addEventListener('click', function () { window.KPrinter.openSettings(); });
@@ -658,8 +755,11 @@
     $('#tillBtn').firstElementChild.className = 'ph ' + (terminal ? 'ph-cash-register' : 'ph-warning');
   }
   async function pingTill() {
-    try { terminal = await K.api('POST', '/terminals/heartbeat', { device_id: deviceId() }, hdr()); }
-    catch (ex) { terminal = null; }
+    try { terminal = await K.api('POST', '/terminals/heartbeat', { device_id: deviceId() }, hdr(), { timeout: 8000 }); KO.setMeta('terminal', terminal); }
+    catch (ex) {
+      if (!ex.offline) terminal = null;
+      else if (!terminal) terminal = await KO.getMeta('terminal');   /* offline: remember which till this device is */
+    }
     paintTill();
   }
   $('#tillBtn').addEventListener('click', function () {
@@ -679,7 +779,7 @@
     btn.firstElementChild.className = 'ph ' + (shift ? 'ph-clock' : 'ph-warning');
   }
   async function loadShift() {
-    try { shift = await K.api('GET', '/shifts/current'); shiftKnown = true; } catch (ex) { shiftKnown = false; /* no shift permission: sell without the chip */ }
+    try { shift = await K.api('GET', '/shifts/current', undefined, undefined, { timeout: 8000 }); shiftKnown = true; } catch (ex) { if (!ex.offline) shiftKnown = false; /* no shift permission: sell without the chip. Offline: keep what we knew */ }
     paintShift();
   }
   function openShiftDialog(why) {
@@ -705,12 +805,91 @@
     if (e.key === 'F2' && !$('#charge').disabled && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#charge').click(); }
     else if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#q').focus(); }
   });
-  $('#reload').addEventListener('click', function () { loadCatalog().then(function () { K.toast('Products and stock refreshed'); }); });
+  $('#reload').addEventListener('click', function () { loadCatalog().then(function () { K.toast(KO.isOffline() ? 'Offline: showing the products saved on this device' : 'Products and stock refreshed'); }); });
+
+  /* ---------- connection and the queue of offline sales ---------- */
+  function clock(iso) { var x = new Date(iso); return isNaN(x) ? '' : x.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }); }
+  function paintNet() {
+    var off = KO.isOffline(), n = KO.count(), btn = $('#netBtn'), note = $('#offNote');
+    btn.hidden = !off && !n;
+    $('#netText').textContent = off ? 'Offline' : KO.isSyncing() ? 'Syncing' : 'Waiting to sync';
+    var c = $('#netCount'); c.hidden = !n; c.textContent = String(n);
+    btn.firstElementChild.className = 'ph ' + (off ? 'ph-wifi-slash' : 'ph-arrows-clockwise');
+    btn.classList.toggle('has', n > 0);
+    if (off) {
+      note.hidden = false;
+      note.textContent = 'You are offline. ' + (catalogAt ? 'Products and prices were last saved at ' + clock(catalogAt) + ', so stock counts may be out of date. ' : '') + 'Sales are kept on this device and sent by themselves when the internet is back.';
+    } else note.hidden = true;
+    if ($('#syncDlg').open) openSync();
+  }
+
+  async function openSync() {
+    var rows = await KO.list(), ul = $('#syncList'), me = K.session.user && K.session.user.id, bad = rows.filter(function (r) { return r.status === 'failed'; }).length;
+    ul.textContent = '';
+    $('#syncSummary').textContent = rows.length
+      ? rows.length + (rows.length === 1 ? ' sale is' : ' sales are') + ' saved on this device' + (KO.isOffline() ? ' and will be sent when the internet is back.' : '.') + (bad ? ' ' + bad + (bad === 1 ? ' needs' : ' need') + ' your attention.' : '')
+      : 'Everything is synced.';
+    if (!rows.length) { var li0 = K.el('li'); li0.style.justifyContent = 'center'; li0.appendChild(K.el('span', 'No sales waiting.', 'muted')); ul.appendChild(li0); }
+    rows.forEach(function (r) {
+      var li = K.el('li'), tile = K.el('span', undefined, 'ic' + (r.status === 'failed' ? ' gold' : '')); tile.appendChild(K.icon(r.status === 'failed' ? 'warning' : 'clock')); li.appendChild(tile);
+      var other = r.status === 'pending' && r.user_id && me && r.user_id !== me;
+      var t = K.el('div', undefined, 't'); t.appendChild(K.el('b', K.money(r.total) + ', ' + r.lines + (r.lines === 1 ? ' line' : ' lines')));
+      t.appendChild(K.el('small', clock(r.sold_at) + ' ' + (window.KReceipt ? window.KReceipt.method(r.method) : r.method) + (r.user_name ? ', ' + r.user_name : '') +
+        (r.status === 'failed' ? '. Not accepted: ' + r.error : other ? '. Waits for ' + (r.user_name || 'the cashier') + ' to sign in' : r.error ? '. Last try: ' + r.error : '')));
+      li.appendChild(t);
+      var pr = K.el('button', undefined, 'icon-btn sm'); pr.type = 'button'; pr.setAttribute('aria-label', 'Print receipt'); pr.appendChild(K.icon('printer'));
+      pr.addEventListener('click', function () { if (r.receipt) window.KReceipt.print(r.receipt); });
+      li.appendChild(pr);
+      if (r.status === 'failed') {
+        var rt = K.el('button', 'Retry', 'btn sm primary'); rt.type = 'button'; rt.addEventListener('click', function () { KO.retry(r.client_uuid); }); li.appendChild(rt);
+        var del = K.el('button', undefined, 'icon-btn sm'); del.type = 'button'; del.setAttribute('aria-label', 'Delete this sale'); del.appendChild(K.icon('trash'));
+        del.addEventListener('click', function () { if (window.confirm('Delete this sale from the device? The server never accepted it, so it will not appear in your reports.')) KO.discard(r.client_uuid); });
+        li.appendChild(del);
+      } else if (other) {
+        var cl = K.el('button', 'Send as me', 'btn sm'); cl.type = 'button'; cl.addEventListener('click', function () { KO.claim(r.client_uuid); }); li.appendChild(cl);
+      }
+      ul.appendChild(li);
+    });
+    if (!$('#syncDlg').open) $('#syncDlg').showModal();
+  }
+  $('#netBtn').addEventListener('click', openSync);
+  $('#syncNow').addEventListener('click', async function () {
+    var b = $('#syncNow'), err = $('#syncErr'); K.notice(err, ''); b.disabled = true;
+    await KO.probe();
+    if (KO.isOffline()) K.notice(err, 'Still offline. Your sales are safe on this device and will be sent when the internet is back.', 'err');
+    else await KO.sync();
+    b.disabled = false; paintNet();
+  });
+
+  var wasOffline = KO.isOffline(), seenSync = null;
+  function waitIdle() { return new Promise(function (r) { (function chk() { if (!KO.isSyncing()) r(); else setTimeout(chk, 300); })(); }); }
+  async function reconnected() {
+    K.toast('Back online');
+    await new Promise(function (r) { setTimeout(r, 300); });   /* let the automatic send start */
+    await waitIdle();
+    loadCatalog();                                              /* fresh stock and prices now that the server has our sales */
+  }
+  KO.onChange(function () {
+    var off = KO.isOffline(), ls = KO.lastSync();
+    paintNet();
+    if (ls && ls !== seenSync) {
+      seenSync = ls;
+      if (ls.failed) K.toast(ls.failed + (ls.failed === 1 ? ' offline sale was' : ' offline sales were') + ' not accepted. Tap the sync button to see why.', 'err');
+      else if (ls.saved) K.toast(ls.saved + (ls.saved === 1 ? ' offline sale' : ' offline sales') + ' sent to the server');
+    }
+    if (wasOffline && !off) { wasOffline = false; if (branchId) reconnected(); } else wasOffline = off;
+  });
+
+  /* branches are needed to start the till, so keep a copy for the day the internet is down */
+  async function getBranches() {
+    try { var l = await K.branches(); KO.setMeta('branches', l); return l; }
+    catch (ex) { var saved = ex.offline ? await KO.getMeta('branches') : null; if (saved && saved.length) { KO.setOffline(true); return saved; } throw ex; }
+  }
 
   (async function () {
     renderCart();
     try {
-      var list = await K.branches(), sel = $('#branch');
+      var list = await getBranches(), sel = $('#branch');
       branchId = list[0] ? list[0].id : null;
       if (list.length > 1) {
         list.forEach(function (b) { var o = K.el('option', b.name); o.value = b.id; sel.appendChild(o); });

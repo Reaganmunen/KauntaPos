@@ -34,18 +34,26 @@
       session.access_token = s.access_token; if (s.refresh_token) session.refresh_token = s.refresh_token; save(); return true;
     } catch (e) { return false; }
   }
-  function send(method, path, body, headers) {
+  function send(method, path, body, headers, opts) {
     var h = Object.assign({ Accept: 'application/json', Authorization: 'Bearer ' + session.access_token }, headers || {});
     if (slug()) h['X-Tenant'] = slug();
     if (body !== undefined) h['Content-Type'] = 'application/json';
-    return fetch(API + path, { method: method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+    var init = { method: method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) };
+    /* opts.timeout (ms): give up on a connection that hangs. Used by the till so a dead network does not freeze a sale. */
+    var timer = null;
+    if (opts && opts.timeout && window.AbortController) { var ctl = new AbortController(); init.signal = ctl.signal; timer = setTimeout(function () { ctl.abort(); }, opts.timeout); }
+    var p = fetch(API + path, init);
+    if (timer) p = p.then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
+    return p;
   }
 
-  /* apiFull('GET', '/products?page=2') returns { data, meta }. Throws an Error with a message safe to show, plus .code and .status. */
-  async function apiFull(method, path, body, headers) {
+  /* apiFull('GET', '/products?page=2') returns { data, meta }. Throws an Error with a message safe to show, plus .code and .status.
+     When the server cannot be reached at all the error has .offline = true (the till uses that to sell offline).
+     opts = { timeout: ms } is optional. */
+  async function apiFull(method, path, body, headers, opts) {
     var res;
-    try { res = await send(method, path, body, headers); } catch (e) { throw new Error('We could not reach the server. Check your connection and try again.'); }
-    if (res.status === 401) { if (await refresh()) res = await send(method, path, body, headers); }
+    try { res = await send(method, path, body, headers, opts); } catch (e) { var ne = new Error('We could not reach the server. Check your connection and try again.'); ne.offline = true; throw ne; }
+    if (res.status === 401) { if (await refresh()) res = await send(method, path, body, headers, opts); }
     if (res.status === 401) { toLogin(); throw new Error(''); }
     var j = null; try { j = await res.json(); } catch (e) { /* not JSON */ }
     if (!res.ok || !j || j.success === false) {
@@ -59,7 +67,7 @@
     return j;
   }
   /* api('GET', '/products') returns data */
-  async function api(method, path, body, headers) { return (await apiFull(method, path, body, headers)).data; }
+  async function api(method, path, body, headers, opts) { return (await apiFull(method, path, body, headers, opts)).data; }
 
   /* The branch stock and sales are booked to: the main branch, or the only one. */
   var branchCache = null;
