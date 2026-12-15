@@ -72,6 +72,36 @@ exports.stats = asyncHandler(async (req, res) => {
   return ok(res, data);
 });
 
+// GET /platform/analytics   growth, money and activity across every shop
+exports.analytics = asyncHandler(async (req, res) => {
+  const data = await withAdmin(async (db) => {
+    const q = async (sql) => (await db.query(sql)).rows;
+    const [signups, revenue, top, totals] = await Promise.all([
+      q(`SELECT to_char(d, 'YYYY-MM-DD') AS day, COALESCE(c.n, 0)::int AS count
+           FROM generate_series(current_date - 29, current_date, '1 day') d
+           LEFT JOIN (SELECT created_at::date AS day, COUNT(*) AS n FROM tenants GROUP BY 1) c ON c.day = d::date ORDER BY d`),
+      q(`SELECT to_char(m, 'YYYY-MM') AS month, COALESCE(SUM(sp.amount), 0)::float AS amount
+           FROM generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), '1 month') m
+           LEFT JOIN subscription_payments sp ON sp.status = 'confirmed' AND date_trunc('month', sp.confirmed_at) = m
+          GROUP BY m ORDER BY m`),
+      q(`SELECT t.id, t.name, COUNT(s.id)::int AS sales, COALESCE(SUM(s.total), 0)::float AS revenue
+           FROM sales s JOIN tenants t ON t.id = s.tenant_id
+          WHERE s.sale_type = 'sale' AND s.status = 'completed' AND s.sold_at > now() - interval '30 days'
+          GROUP BY t.id, t.name ORDER BY revenue DESC LIMIT 8`),
+      q(`SELECT
+           (SELECT COUNT(*)::int FROM sales WHERE sale_type = 'sale' AND status = 'completed' AND sold_at > now() - interval '30 days') AS sales_30d,
+           (SELECT COALESCE(SUM(total), 0)::float FROM sales WHERE sale_type = 'sale' AND status = 'completed' AND sold_at > now() - interval '30 days') AS shop_revenue_30d,
+           (SELECT COUNT(DISTINCT tenant_id)::int FROM sales WHERE sold_at > now() - interval '7 days') AS active_shops_7d,
+           (SELECT COUNT(*)::int FROM tenants) AS total_shops,
+           (SELECT COUNT(*)::int FROM users WHERE is_active) AS total_users,
+           (SELECT COALESCE(SUM(p.price_monthly), 0)::float FROM tenants t JOIN plans p ON p.id = t.plan_id WHERE t.status = 'active') AS mrr,
+           (SELECT COUNT(*)::int FROM support_threads WHERE status = 'open' AND unread_admin > 0) AS unanswered`),
+    ]);
+    return { signups, revenue, top_shops: top, totals: totals[0] };
+  });
+  return ok(res, data);
+});
+
 // ---------- tenants ----------
 
 // GET /platform/tenants?q=&status=

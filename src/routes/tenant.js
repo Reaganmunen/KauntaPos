@@ -9,6 +9,7 @@ const express = require('express');
 const { can, requireOwner, rateLimit } = require('../middleware');
 const ctl = require('../controllers/tenantController');
 const paystack = require('../controllers/paystackController');
+const support = require('../controllers/supportController');
 
 const router = express.Router();
 
@@ -40,5 +41,11 @@ router.post('/subscription/payments', requireOwner, ctl.submitPayment);
 // pay online through Paystack (M-Pesa or card)
 router.post('/subscription/paystack/initialize', requireOwner, rateLimit.checkout, paystack.initialize);
 router.get('/subscription/paystack/verify', requireOwner, paystack.verify);
+
+// ask Kaunta a question (works even when the shop is locked)
+router.get('/support', support.shopList);
+router.post('/support', rateLimit.checkout, support.shopAsk);
+router.get('/support/:id', support.shopGet);
+router.post('/support/:id/reply', rateLimit.checkout, support.shopReply);
 
 module.exports = router;

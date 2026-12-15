@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Kaunta admin</title>
+  <link rel="icon" type="image/svg+xml" href="img/logo-mark.svg">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="css/admin.css" rel="stylesheet">
+</head>
+<body>
+  <section id="login" class="login" hidden>
+    <form id="loginForm" class="card login-card" autocomplete="on">
+      <h1>Kaunta admin</h1>
+      <p class="muted">Staff sign-in</p>
+      <label>Email<input id="lEmail" type="email" autocomplete="username" required></label>
+      <label>Password<input id="lPass" type="password" autocomplete="current-password" required></label>
+      <p class="note err" id="lErr" hidden></p>
+      <button class="btn primary" id="lGo">Sign in</button>
+    </form>
+  </section>
+
+  <div id="app" class="app" hidden>
+    <aside class="side">
+      <div class="brand">Kaunta <span>admin</span></div>
+      <nav id="nav">
+        <button data-v="overview">Overview</button>
+        <button data-v="shops">Shops</button>
+        <button data-v="plans">Plans</button>
+        <button data-v="payments">Payments</button>
+        <button data-v="inbox">Inbox <b class="badge" id="inboxBadge" hidden></b></button>
+      </nav>
+      <div class="who"><span id="whoName"></span><button class="link" id="logout">Sign out</button></div>
+    </aside>
+    <main class="main"><div id="toast" class="toast" hidden></div><div id="view"></div></main>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

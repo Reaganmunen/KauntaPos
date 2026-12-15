@@ -21,7 +21,7 @@ const { accessState, canOperate, LOCKED_MESSAGES } = require('../utils/entitleme
 const prefix = (process.env.API_PREFIX || '/api').replace(/\/$/, '');
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const PAYMENT_SCREENS = new RegExp(`^${escape(prefix)}/tenant/(subscription(/payments|/paystack/(initialize|verify))?|plans)/?$`);
+const PAYMENT_SCREENS = new RegExp(`^${escape(prefix)}/tenant/(subscription(/payments|/paystack/(initialize|verify))?|plans|support(/[0-9a-f-]{36}(/reply)?)?)/?$`);
 const OFFLINE_SALES = new RegExp(`^${escape(prefix)}/sync/sales/?$`);
 
 module.exports = function requireActiveSubscription(req, res, next) {

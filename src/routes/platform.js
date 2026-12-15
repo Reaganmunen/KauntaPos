@@ -8,6 +8,7 @@
 const express = require('express');
 const { authenticatePlatform, rateLimit } = require('../middleware');
 const ctl = require('../controllers/platformController');
+const support = require('../controllers/supportController');
 
 const router = express.Router();
 
@@ -17,6 +18,12 @@ router.use(rateLimit.platform, authenticatePlatform);
 
 router.get('/me', ctl.me);
 router.get('/stats', ctl.stats);
+router.get('/analytics', ctl.analytics);
+
+router.get('/support', support.adminList);
+router.get('/support/:id', support.adminGet);
+router.post('/support/:id/reply', support.adminReply);
+router.put('/support/:id/status', support.adminSetStatus);
 
 router.get('/tenants', ctl.listTenants);
 router.get('/tenants/:id', ctl.getTenant);
