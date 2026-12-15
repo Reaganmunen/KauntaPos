@@ -9,12 +9,44 @@ class Customer extends BaseModel {
   static nonNegative = ['credit_limit'];
   static columns = [
     'name', 'phone', 'email', 'kra_pin', 'address', 'price_list_id',
-    'credit_limit', 'loyalty_points', 'notes', 'is_active',
+    'credit_limit', 'notes', 'is_active',
   ];
+  // loyalty_points is NOT writable: it is maintained by LoyaltyService (every change is a loyalty_transactions row)
   static defaultOrder = 'name ASC';
 
+  /** Finds a customer by phone, whether it was saved as 0712..., +254712... or 254712... */
   static async findByPhone(db, phone) {
-    return this.findOne(db, { phone });
+    const exact = await this.findOne(db, { phone });
+    if (exact) return exact;
+    const digits = String(phone || '').replace(/\D/g, '');
+    if (digits.length < 9) return null;
+    const { rows } = await db.query(
+      `SELECT * FROM customers
+        WHERE deleted_at IS NULL AND phone IS NOT NULL
+          AND right(regexp_replace(phone, '\\D', '', 'g'), 9) = $1
+        ORDER BY created_at LIMIT 1`,
+      [digits.slice(-9)]
+    );
+    return rows[0] || null;
+  }
+
+  /** Kenyan mobile number as 07XXXXXXXX or 01XXXXXXXX, or null if it is not one. */
+  static normalizePhone(phone) {
+    const m = String(phone || '').replace(/[\s()+-]/g, '').match(/^(?:254|0)?([17]\d{8})$/);
+    return m ? `0${m[1]}` : null;
+  }
+
+  /**
+   * The customer with this phone, created if there is none. Returns null for a number that is not valid.
+   * The lock stops two tills creating the same person at once (it lasts until the transaction ends).
+   */
+  static async findOrCreateByPhone(db, phone, name) {
+    const clean = this.normalizePhone(phone);
+    if (!clean) return null;
+    await db.query(`SELECT pg_advisory_xact_lock(hashtext(current_tenant_id()::text || ':' || $1))`, [clean]);
+    const existing = await this.findByPhone(db, clean);
+    if (existing) return existing;
+    return this.create(db, { name: String(name || '').trim() || clean, phone: clean });
   }
 
   static async search(db, { q, only_owing = false, page = 1, limit = 25 } = {}) {

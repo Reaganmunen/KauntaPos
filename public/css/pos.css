@@ -126,3 +126,12 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line-2); border-radius
 .cl .nm small.promo { color: var(--brand-ink); font-weight: 600; }
 .offer-row span:first-child { color: var(--brand-ink); font-weight: 600; }
 .offer-row .num { color: var(--brand-ink); font-weight: 600; }
+
+/* loyalty: customer at the till and points at payment */
+.cust-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.cust-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;max-height:50vh;overflow:auto}
+.cust-list .btn{width:100%;justify-content:space-between;text-align:left;gap:12px}
+.cust-list .btn small{opacity:.7}
+.loy-box{border:1px solid var(--line,rgba(127,127,127,.3));border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.loy-in{display:flex;align-items:flex-end;gap:8px}
+.loy-in .fld{flex:1}

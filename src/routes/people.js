@@ -26,6 +26,8 @@ customersRouter.delete('/:id', manage, customers.remove);
 customersRouter.get('/:id/statement', canAny('customers.manage', 'reports.view'), customers.statement);
 customersRouter.post('/:id/payments', atTill, customers.receivePayment);
 customersRouter.post('/:id/adjustments', manage, customers.adjust);
+customersRouter.get('/:id/loyalty', atTill, customers.loyalty);
+customersRouter.post('/:id/loyalty-adjustments', manage, customers.adjustLoyalty);
 
 // ---------- /suppliers ----------
 const suppliersRouter = express.Router();

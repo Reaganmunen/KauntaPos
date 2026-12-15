@@ -10,7 +10,8 @@ const { ok, created, paginated } = require('../utils/respond');
 const { requireFields, positive, oneOf } = require('../utils/validate');
 const { run, pageParams, toBool } = require('../utils/context');
 const { audit } = require('../utils/audit');
-const { Customer, CustomerLedger } = require('../models');
+const { Customer, CustomerLedger, LoyaltyTransaction } = require('../models');
+const LoyaltyService = require('../services/LoyaltyService');
 
 // GET /customers?q=&only_owing=true
 exports.list = asyncHandler(async (req, res) => {
@@ -130,4 +131,38 @@ exports.adjust = asyncHandler(async (req, res) => {
 exports.totalOwed = asyncHandler(async (req, res) => {
   const total = await run(req, (db) => Customer.totalOwed(db));
   return ok(res, { total });
+});
+
+// GET /customers/:id/loyalty   points balance and history, plus the shop's loyalty settings
+exports.loyalty = asyncHandler(async (req, res) => {
+  const data = await run(req, async (db) => {
+    const customer = await Customer.findById(db, req.params.id);
+    if (!customer) throw ApiError.notFound('Customer not found');
+    const config = await LoyaltyService.getConfig(db);
+    const entries = await LoyaltyTransaction.history(db, customer.id, {
+      limit: Math.min(parseInt(req.query.limit, 10) || 100, 500),
+    });
+    return {
+      customer_id: customer.id,
+      points: Number(customer.loyalty_points) || 0,
+      worth: LoyaltyService.valueOf(customer.loyalty_points, config),
+      config,
+      entries,
+    };
+  });
+  return ok(res, data);
+});
+
+// POST /customers/:id/loyalty-adjustments  { points (+ adds, - removes), note }
+exports.adjustLoyalty = asyncHandler(async (req, res) => {
+  requireFields(req.body, ['points', 'note']);
+  const points = Number(req.body.points);
+  const result = await run(req, async (db) => {
+    const customer = await Customer.findById(db, req.params.id);
+    if (!customer) throw ApiError.notFound('Customer not found');
+    const entry = await LoyaltyService.adjust(db, req.user, { customer_id: customer.id, points, note: req.body.note });
+    await audit(db, req, 'customer.loyalty_adjustment', 'customer', customer.id, { points, note: req.body.note });
+    return entry;
+  });
+  return created(res, result);
 });

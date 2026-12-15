@@ -12,6 +12,7 @@ const { run, branchId, listBranch, pageParams } = require('../utils/context');
 const { audit } = require('../utils/audit');
 const { Sale, Tenant, Role } = require('../models');
 const SaleService = require('../services/SaleService');
+const LoyaltyService = require('../services/LoyaltyService');
 
 const isManager = (req) => req.user.is_owner || Role.hasPermission(req.user.permissions, 'reports.view');
 
@@ -81,7 +82,10 @@ async function loadForUser(db, req, id) {
 
 // GET /sales/:id
 exports.get = asyncHandler(async (req, res) => {
-  const sale = await run(req, (db) => loadForUser(db, req, req.params.id));
+  const sale = await run(req, async (db) => {
+    const found = await loadForUser(db, req, req.params.id);
+    return { ...found, loyalty: await LoyaltyService.saleSummary(db, found.id) };
+  });
   return ok(res, sale);
 });
 
@@ -102,6 +106,7 @@ exports.receipt = asyncHandler(async (req, res) => {
     const tenant = await Tenant.findById(db, req.tenantId);
     return {
       sale,
+      loyalty: await LoyaltyService.saleSummary(db, sale.id),
       business: {
         name: tenant.name,
         logo_url: tenant.logo_url,

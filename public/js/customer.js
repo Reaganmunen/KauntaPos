@@ -6,9 +6,10 @@
   var K = window.KApp; if (!K) return;
   var $ = function (s) { return document.querySelector(s); };
   var LIMIT = 25;
-  var S = { page: 1, pages: 1, q: '', owing: false, rows: [], cur: null, entries: [], editing: null, mode: 'more' };
+  var S = { page: 1, pages: 1, q: '', owing: false, rows: [], cur: null, entries: [], editing: null, mode: 'more', loy: null, loyCfg: null, pmode: 'add', me: null };
 
   var TYPE = { credit_sale: 'Sold on credit', payment: 'Payment', refund: 'Refund', adjustment: 'Adjustment' };
+  var PTYPE = { earn: 'Earned', redeem: 'Used on a sale', reverse_earn: 'Taken back (void or refund)', reverse_redeem: 'Returned (void or refund)', adjustment: 'Adjustment' };
 
   function n(v) { return Number(v || 0).toLocaleString('en-KE', { maximumFractionDigits: 3 }); }
   function when(d) { return d ? new Date(d).toLocaleString('en-KE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
@@ -79,7 +80,11 @@
     if (c.phone) facts.appendChild(fact('Phone', c.phone));
     if (c.email) facts.appendChild(fact('Email', c.email));
     if (c.kra_pin) facts.appendChild(fact('KRA PIN', c.kra_pin));
-    if (Number(c.loyalty_points)) facts.appendChild(fact('Loyalty points', n(c.loyalty_points)));
+    var lcfg = S.loy && S.loy.config;
+    if (Number(c.loyalty_points) || (lcfg && lcfg.enabled)) {
+      var worth = S.loy ? ' (worth ' + K.money(S.loy.worth) + ')' : '';
+      facts.appendChild(fact('Loyalty points', n(c.loyalty_points) + worth));
+    }
     body.appendChild(facts);
     if (c.address) body.appendChild(K.el('p', c.address, 'muted'));
     if (c.notes) body.appendChild(K.el('p', c.notes, 'muted'));
@@ -100,16 +105,33 @@
       });
       tb.appendChild(tbody); sc.appendChild(tb); card.appendChild(sc); body.appendChild(card);
     }
+    if (S.loy && S.loy.entries && S.loy.entries.length) {
+      body.appendChild(sectionTitle('Loyalty points'));
+      var pc = K.el('div', undefined, 'card flush'), psc = K.el('div', undefined, 'scroll'), ptb = K.el('table'), phr = K.el('tr');
+      ['When', 'What', 'Points', 'Balance after', 'Note'].forEach(function (h, i) { phr.appendChild(K.el('th', h, i === 2 || i === 3 ? 'r' : '')); });
+      var pth = K.el('thead'); pth.appendChild(phr); ptb.appendChild(pth); var pbody = K.el('tbody');
+      S.loy.entries.forEach(function (m) {
+        var r = K.el('tr'), p = Number(m.points) || 0, what = PTYPE[m.entry_type] || m.entry_type || '';
+        if (m.sale_number) what += ' ' + m.sale_number;
+        r.appendChild(K.el('td', when(m.created_at), 'nw muted')); r.appendChild(K.el('td', what));
+        r.appendChild(K.el('td', (p > 0 ? '+' : '-') + n(Math.abs(p)), 'r num ' + (p > 0 ? 'cu-in' : 'bad')));
+        r.appendChild(K.el('td', n(m.balance_after), 'r num'));
+        r.appendChild(K.el('td', m.note || '', 'muted')); pbody.appendChild(r);
+      });
+      ptb.appendChild(pbody); psc.appendChild(ptb); pc.appendChild(psc); body.appendChild(pc);
+    }
     $('#dPay').hidden = owes(c) <= 0;
+    $('#dPoints').hidden = !(S.loy && S.loy.config && S.loy.config.enabled && S.me && K.can(S.me, 'customers.manage'));
   }
   async function openDetail(id) {
-    var d = $('#detail'), body = $('#dBody'); S.cur = null; S.entries = []; body.textContent = ''; $('#dTitle').textContent = 'Customer';
-    $('#dPay').hidden = true;
+    var d = $('#detail'), body = $('#dBody'); S.cur = null; S.entries = []; S.loy = null; body.textContent = ''; $('#dTitle').textContent = 'Customer';
+    $('#dPay').hidden = true; $('#dPoints').hidden = true;
     body.appendChild(K.el('div', undefined, 'sk-row')); body.appendChild(K.el('div', undefined, 'sk-row'));
     if (!d.open) d.showModal();
     try {
       var data = await K.api('GET', '/customers/' + encodeURIComponent(id) + '/statement?limit=100');
       S.cur = data.customer; S.entries = data.entries || [];
+      try { S.loy = await K.api('GET', '/customers/' + encodeURIComponent(id) + '/loyalty?limit=100'); } catch (e2) { S.loy = null; /* points are optional: the account still opens */ }
     } catch (ex) { body.textContent = ''; body.appendChild(K.el('p', failText(ex, 'We could not load this account.'), 'note err')); return; }
     paintDetail();
   }
@@ -201,6 +223,67 @@
     K.busy(btn, true, 'Saving...');
     try { await K.api('POST', '/customers/' + encodeURIComponent(S.cur.id) + '/adjustments', { amount: S.mode === 'more' ? q : -q, note: note }); $('#adjDlg').close(); K.toast('Balance adjusted'); await afterChange(); }
     catch (ex) { K.notice(err, failText(ex, 'We could not adjust the balance.'), 'err'); }
+    K.busy(btn, false);
+  });
+
+  /* ---------- loyalty settings ---------- */
+  var LOY_DEFAULTS = { enabled: false, earn_spend: 100, earn_points: 1, redeem_value: 1, min_redeem: 50, max_redeem_percent: 50 };
+  function loyCfg() { return Object.assign({}, LOY_DEFAULTS, S.loyCfg || {}); }
+  function paintLoyPreview() {
+    var spend = K.num($('#lSpend').value), pts = K.num($('#lPoints').value), val = K.num($('#lValue').value), el = $('#lPreview');
+    if (!(spend > 0) || !(pts > 0) || !(val > 0)) { el.textContent = ''; return; }
+    var back = r2(((pts * val) / spend) * 100);
+    el.textContent = 'A customer who spends ' + K.money(spend) + ' earns ' + n(pts) + (pts === 1 ? ' point' : ' points') + ', worth ' + K.money(pts * val) + '. That is ' + n(back) + '% back.';
+  }
+  ['#lSpend', '#lPoints', '#lValue'].forEach(function (id) { $(id).addEventListener('input', paintLoyPreview); });
+  $('#openLoyalty').addEventListener('click', function () {
+    var c = loyCfg(); K.notice($('#lErr'), '');
+    $('#lOn').checked = c.enabled; $('#lSpend').value = c.earn_spend; $('#lPoints').value = c.earn_points; $('#lValue').value = c.redeem_value;
+    $('#lMin').value = c.min_redeem; $('#lMax').value = c.max_redeem_percent; paintLoyPreview(); $('#loyDlg').showModal();
+  });
+  $('#loyForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var err = $('#lErr'), btn = $('#lGo'); K.notice(err, '');
+    var body = { enabled: $('#lOn').checked, earn_spend: K.num($('#lSpend').value), earn_points: K.num($('#lPoints').value), redeem_value: K.num($('#lValue').value), min_redeem: K.num($('#lMin').value), max_redeem_percent: K.num($('#lMax').value) };
+    if (!(body.earn_spend > 0)) return K.notice(err, 'Enter how much a customer spends to earn points.', 'err');
+    if (!(body.earn_points >= 1) || Math.floor(body.earn_points) !== body.earn_points) return K.notice(err, 'Points earned must be a whole number, 1 or more.', 'err');
+    if (!(body.redeem_value > 0)) return K.notice(err, 'Enter what one point is worth.', 'err');
+    if (!(body.min_redeem >= 0) || Math.floor(body.min_redeem) !== body.min_redeem) return K.notice(err, 'The fewest points to use must be a whole number, 0 or more.', 'err');
+    if (!(body.max_redeem_percent > 0 && body.max_redeem_percent <= 100)) return K.notice(err, 'The share of a sale points can pay must be between 1 and 100.', 'err');
+    K.busy(btn, true, 'Saving...');
+    try { var saved = await K.api('PATCH', '/tenant/settings', { loyalty: body }); S.loyCfg = (saved && saved.loyalty) || body; $('#loyDlg').close(); K.toast(body.enabled ? 'Loyalty points are on' : 'Loyalty points are off'); }
+    catch (ex) { K.notice(err, failText(ex, 'We could not save the loyalty settings.'), 'err'); }
+    K.busy(btn, false);
+  });
+  /* The button is only for people allowed to change settings. Everyone can read the shop profile, so check the role first. */
+  K.identity().then(function (d) {
+    S.me = d && d.user;
+    if (S.cur) paintDetail();
+    if (!S.me || !K.can(S.me, 'settings.manage')) return;
+    $('#openLoyalty').hidden = false;
+    K.api('GET', '/tenant').then(function (t) { S.loyCfg = (t && t.settings && t.settings.loyalty) || null; }).catch(function () { /* defaults are shown */ });
+  });
+
+  /* ---------- adjust points ---------- */
+  function paintPts() {
+    $('#pMode').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.m === S.pmode)); });
+  }
+  $('#dPoints').addEventListener('click', function () {
+    var c = S.cur; if (!c) return;
+    S.pmode = 'add'; K.notice($('#pErr'), ''); $('#pAmount').value = ''; $('#pNote').value = '';
+    $('#pInfo').textContent = (c.name || '') + ' has ' + n(c.loyalty_points) + ' points.';
+    paintPts(); $('#detail').close(); $('#ptsDlg').showModal(); setTimeout(function () { $('#pAmount').focus(); }, 60);
+  });
+  $('#pMode').querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { S.pmode = b.dataset.m; paintPts(); }); });
+  $('#ptsForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var err = $('#pErr'), btn = $('#pGo'), q = K.num($('#pAmount').value), note = $('#pNote').value.trim(); K.notice(err, '');
+    if (!(q >= 1) || Math.floor(q) !== q) return K.notice(err, 'Enter a whole number of points, 1 or more.', 'err');
+    if (S.pmode === 'remove' && q > (Number(S.cur.loyalty_points) || 0)) return K.notice(err, 'This customer only has ' + n(S.cur.loyalty_points) + ' points.', 'err');
+    if (!note) return K.notice(err, 'Add a reason so the change can be traced later.', 'err');
+    K.busy(btn, true, 'Saving...');
+    try { await K.api('POST', '/customers/' + encodeURIComponent(S.cur.id) + '/loyalty-adjustments', { points: S.pmode === 'add' ? q : -q, note: note }); $('#ptsDlg').close(); K.toast('Points adjusted'); await afterChange(); }
+    catch (ex) { K.notice(err, failText(ex, 'We could not adjust the points.'), 'err'); }
     K.busy(btn, false);
   });
 

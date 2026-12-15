@@ -51,6 +51,13 @@
     paidPayments(s).forEach(function (p) { L.push(method(p.method) + ': ' + m(p.amount)); });
     if (num(s.change_due) > 0.005) L.push('Change: ' + m(s.change_due));
     if (due(s) > 0) L.push('*Balance due: ' + m(due(s)) + '*');
+    var Y = data.loyalty;
+    if (Y && (num(Y.redeemed) > 0 || num(Y.earned) > 0)) {
+      L.push('');
+      if (num(Y.redeemed) > 0) L.push('Points used: ' + num(Y.redeemed));
+      if (num(Y.earned) > 0) L.push('Points earned: ' + num(Y.earned));
+      L.push('Points balance: ' + num(Y.balance));
+    }
     if (s.kra_invoice_no) L.push('', 'KRA invoice no: ' + s.kra_invoice_no);
     L.push('', b.receipt_footer || 'Thank you for shopping with us.');
     return L.join('\n');
@@ -72,6 +79,7 @@
     }).join('');
     var pays = paidPayments(s).map(function (p) { return '<tr><td>' + e(method(p.method)) + (p.reference ? ' <span class="sm">' + e(p.reference) + '</span>' : '') + '</td><td class="r">' + e(m(p.amount)) + '</td></tr>'; }).join('');
     var legal = [b.legal_name && b.legal_name !== b.name ? e(b.legal_name) : '', b.kra_pin ? 'PIN: ' + e(b.kra_pin) : '', b.address ? e(b.address) : '', b.phone ? 'Tel: ' + e(b.phone) : ''].filter(Boolean).join('<br>');
+    var Yl = data.loyalty, loy = Yl && (num(Yl.redeemed) > 0 || num(Yl.earned) > 0) ? '<hr><table>' + (num(Yl.redeemed) > 0 ? '<tr><td>Points used</td><td class="r">' + e(String(num(Yl.redeemed))) + '</td></tr>' : '') + (num(Yl.earned) > 0 ? '<tr><td>Points earned</td><td class="r">' + e(String(num(Yl.earned))) + '</td></tr>' : '') + '<tr><td>Points balance</td><td class="r">' + e(String(num(Yl.balance))) + '</td></tr></table>' : '';
     var kra = s.kra_invoice_no || s.cu_serial_no ? '<hr><div class="sm c">' + (s.kra_invoice_no ? 'KRA invoice no: ' + e(s.kra_invoice_no) + '<br>' : '') + (s.cu_serial_no ? 'CU serial: ' + e(s.cu_serial_no) + '<br>' : '') + (s.cu_invoice_no ? 'CU invoice: ' + e(s.cu_invoice_no) : '') + '</div>' : '';
     return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + e(title(s) + ' ' + s.sale_number) + '</title><style>' +
       '@page{size:' + W + 'mm auto;margin:2mm 0}*{box-sizing:border-box}body{margin:0 auto;font:' + fs + 'px/1.35 "Courier New",ui-monospace,monospace;color:#000;width:' + (W - 8) + 'mm}' +
@@ -91,7 +99,7 @@
       (num(s.tax_total) > 0 ? '<tr><td>VAT included</td><td class="r">' + e(m(s.tax_total)) + '</td></tr>' : '') +
       '<tr class="big"><td>TOTAL</td><td class="r">' + e(m(s.total)) + '</td></tr></table><hr><table>' + pays +
       (num(s.change_due) > 0.005 ? '<tr><td>Change</td><td class="r">' + e(m(s.change_due)) + '</td></tr>' : '') +
-      (due(s) > 0 ? '<tr class="big"><td>BALANCE DUE</td><td class="r">' + e(m(due(s))) + '</td></tr>' : '') + '</table>' + kra +
+      (due(s) > 0 ? '<tr class="big"><td>BALANCE DUE</td><td class="r">' + e(m(due(s))) + '</td></tr>' : '') + '</table>' + loy +  kra +
       (s.status === 'void' ? '<hr><div class="c"><b>*** VOID ***</b></div>' : '') +
       '<hr><div class="c sm">' + e(b.receipt_footer || 'Thank you for shopping with us.') + '</div><div class="c sm">Powered by Kaunta</div></body></html>';
   }

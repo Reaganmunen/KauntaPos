@@ -5,7 +5,7 @@
       API calls (/api/...) are never touched here: the till keeps its own data in IndexedDB (offline.js).
    2. Push: shows a notification when a shopper messages the shop, even if Kaunta is closed. */
 
-var VERSION = 'kaunta-v2';
+var VERSION = 'kaunta-v3';
 var SHELL = VERSION + '-shell';      // our own pages, scripts, styles
 var VENDOR = VERSION + '-vendor';    // fonts and icon CSS from other websites
 var IMAGES = VERSION + '-images';    // product pictures

@@ -22,6 +22,7 @@
   <div class="head">
     <div><h1>Customers</h1><p>The people you sell to, and what each of them owes you. Tap a customer to see their account.</p></div>
     <div class="actions">
+      <button class="btn" id="openLoyalty" type="button" hidden><i class="ph ph-star"></i>Loyalty points</button>
       <button class="btn primary" id="openAdd" type="button"><i class="ph ph-plus"></i>Add customer</button>
     </div>
   </div>
@@ -47,6 +48,7 @@
   <div class="sheet-f">
     <button class="btn" id="dEdit" type="button"><i class="ph ph-pencil-simple"></i>Edit</button>
     <button class="btn" id="dAdjust" type="button"><i class="ph ph-sliders-horizontal"></i>Adjust balance</button>
+    <button class="btn" id="dPoints" type="button" hidden><i class="ph ph-star"></i>Adjust points</button>
     <button class="btn primary" id="dPay" type="button"><i class="ph ph-money"></i>Receive payment</button>
     <button class="btn" type="button" data-close>Close</button>
   </div>
@@ -111,6 +113,39 @@
     <label class="fld"><span>Reason</span><input type="text" id="jNote" autocomplete="off" required><small>Required, so the change can be traced later.</small></label>
     <p class="note err" id="jErr" hidden></p>
     <button class="btn primary lg block" id="jGo" type="submit">Save adjustment</button>
+  </form>
+</dialog>
+
+<!-- Loyalty settings -->
+<dialog class="modal" id="loyDlg" aria-labelledby="lTitle">
+  <form class="dlg form" id="loyForm" novalidate>
+    <div class="row"><h2 class="grow" id="lTitle">Loyalty points</h2><button class="icon-btn sm" type="button" data-close aria-label="Close"><i class="ph ph-x"></i></button></div>
+    <label class="chk"><input type="checkbox" id="lOn"><span><b>Give customers points</b><small>Points are earned when a customer is chosen at the till and the sale completes.</small></span></label>
+    <div class="row2">
+      <label class="fld"><span>Spend (KES)</span><input type="number" id="lSpend" min="1" step="any" inputmode="decimal"><small>Every time a customer spends this much...</small></label>
+      <label class="fld"><span>Points earned</span><input type="number" id="lPoints" min="1" step="1" inputmode="numeric"><small>...they earn this many points.</small></label>
+    </div>
+    <div class="row2">
+      <label class="fld"><span>Value of 1 point (KES)</span><input type="number" id="lValue" min="0.01" step="any" inputmode="decimal"><small>Taken off the sale when points are used.</small></label>
+      <label class="fld"><span>Fewest points to use</span><input type="number" id="lMin" min="0" step="1" inputmode="numeric"><small>Per sale.</small></label>
+    </div>
+    <label class="fld"><span>Most of a sale points can pay (%)</span><input type="number" id="lMax" min="1" max="100" step="1" inputmode="numeric"><small>For example 50 means a customer always pays at least half in money.</small></label>
+    <p class="muted" id="lPreview"></p>
+    <p class="note err" id="lErr" hidden></p>
+    <button class="btn primary lg block" id="lGo" type="submit">Save settings</button>
+  </form>
+</dialog>
+
+<!-- Adjust points -->
+<dialog class="modal" id="ptsDlg" aria-labelledby="pTitle">
+  <form class="dlg form" id="ptsForm" novalidate>
+    <div class="row"><h2 class="grow" id="pTitle">Adjust points</h2><button class="icon-btn sm" type="button" data-close aria-label="Close"><i class="ph ph-x"></i></button></div>
+    <p class="muted" id="pInfo"></p>
+    <div class="seg" id="pMode" role="group" aria-label="Direction"><button type="button" data-m="add" aria-pressed="true">Add points</button><button type="button" data-m="remove" aria-pressed="false">Remove points</button></div>
+    <label class="fld"><span>Points</span><input type="number" id="pAmount" min="1" step="1" inputmode="numeric" required></label>
+    <label class="fld"><span>Reason</span><input type="text" id="pNote" autocomplete="off" required><small>Required, so the change can be traced later.</small></label>
+    <p class="note err" id="pErr" hidden></p>
+    <button class="btn primary lg block" id="pGo" type="submit">Save</button>
   </form>
 </dialog>
 

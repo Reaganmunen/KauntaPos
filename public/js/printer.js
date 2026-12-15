@@ -153,6 +153,13 @@
     });
     if (Number(s.change_due) > 0.005) pair('Change', fmt(s.change_due), cols).forEach(function (l) { o.line(l); });
     if (balance > 0.005) { o.bold(true); pair('BALANCE DUE', fmt(balance), cols).forEach(function (l) { o.line(l); }); o.bold(false); }
+    var Y = data.loyalty;
+    if (Y && (Number(Y.redeemed) > 0 || Number(Y.earned) > 0)) {
+      o.line(rule);
+      if (Number(Y.redeemed) > 0) pair('Points used', String(Number(Y.redeemed)), cols).forEach(function (l) { o.line(l); });
+      if (Number(Y.earned) > 0) pair('Points earned', String(Number(Y.earned)), cols).forEach(function (l) { o.line(l); });
+      pair('Points balance', String(Number(Y.balance) || 0), cols).forEach(function (l) { o.line(l); });
+    }
 
     if (s.kra_invoice_no || s.cu_serial_no || s.cu_invoice_no) {
       o.line(rule).align(1);

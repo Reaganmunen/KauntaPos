@@ -87,6 +87,7 @@
     if (d && d.scale_barcode) scaleCfg = d.scale_barcode;
     promos = (d && d.promotions) || [];
     if (d && d.pricing) pricing = d.pricing;
+    if (d && d.loyalty) { loyaltyCfg = d.loyalty; paintCust(); }
     if (d && d.business) business = d.business;
     if (d && d.truncated) K.notice($('#loadErr'), 'You have a very large catalogue, so only the first products are loaded. Use search to find the rest.', 'ok');
   }
@@ -275,7 +276,7 @@
     if (grew) autoFree(vid);
     saleUuid = null; renderCart(); renderGrid();
   }
-  $('#clear').addEventListener('click', function () { cart = []; saleUuid = null; K.notice($('#saleErr'), ''); renderCart(); renderGrid(); });
+  $('#clear').addEventListener('click', function () { cart = []; saleUuid = null; setCust(null); K.notice($('#saleErr'), ''); renderCart(); renderGrid(); });
   $('#addNote').addEventListener('click', function () { $('#noteFld').hidden = false; $('#addNote').hidden = true; $('#note').focus(); });
   $('#fab').addEventListener('click', function () { $('#cart').scrollIntoView({ behavior: 'smooth' }); });
 
@@ -454,6 +455,103 @@
   }
   $('#heldBtn').addEventListener('click', openHeld);
 
+
+  /* ---------- loyalty: customer at the till, points at payment ---------- */
+  /* The customer is optional. With one chosen the sale is theirs: it earns points when it completes, and they can use points
+     as a discount in the payment box. The server checks every rule again (LoyaltyService), so these numbers are a preview.
+     Choosing a customer needs the internet; a sale already made offline still reaches the customer when it syncs. */
+  var loyaltyCfg = { enabled: false }, cust = null, baseDue = 0, redeemPts = 0;
+  function pts(v) { return Number(v || 0).toLocaleString('en-KE', { maximumFractionDigits: 0 }); }
+  function loyaltyOn() { return Boolean(loyaltyCfg && loyaltyCfg.enabled); }
+  function ptsValue(p) { return round2((Number(p) || 0) * (Number(loyaltyCfg.redeem_value) || 1)); }
+  function minPts() { return Math.max(Math.floor(Number(loyaltyCfg.min_redeem) || 0), 1); }
+  function maxPts() {
+    if (!cust) return 0;
+    var rate = Number(loyaltyCfg.redeem_value) || 1, byValue = Math.floor(round2(baseDue * (Number(loyaltyCfg.max_redeem_percent) || 0) / 100) / rate + 1e-9);
+    return Math.max(0, Math.min(Math.floor(Number(cust.loyalty_points) || 0), byValue));
+  }
+  function paintCust() {
+    $('#custRow').hidden = !loyaltyOn();
+    $('#custText').textContent = cust ? cust.name : 'Add customer';
+    $('#custPts').textContent = cust ? pts(cust.loyalty_points) + ' pts' : '';
+  }
+  function setCust(c) {
+    cust = c ? { id: c.id || null, name: c.name || 'Customer', phone: c.phone || '', loyalty_points: Number(c.loyalty_points) || 0 } : null;
+    redeemPts = 0; saleUuid = null; paintCust();
+  }
+  function custRow(c) {
+    var li = K.el('li'), b = K.el('button', undefined, 'btn'); b.type = 'button';
+    b.appendChild(K.el('span', c.name || 'Customer'));
+    b.appendChild(K.el('small', (c.phone || '') + (loyaltyOn() ? '  ' + pts(c.loyalty_points) + ' pts' : '')));
+    b.addEventListener('click', function () { setCust(c); $('#custDlg').close(); });
+    li.appendChild(b); return li;
+  }
+  function cleanPhone(v) {
+    var m = String(v || '').replace(/[\s()+-]/g, '').match(/^(?:254|0)?([17]\d{8})$/);
+    return m ? '0' + m[1] : null;
+  }
+  /* A number nobody has yet: the server creates the customer when the sale is saved, so this also works offline. */
+  function newCustRow(phone) {
+    var li = K.el('li'), b = K.el('button', undefined, 'btn'); b.type = 'button';
+    b.appendChild(K.el('span', 'Give points to ' + phone));
+    b.appendChild(K.el('small', 'Repeat the number back to the customer first'));
+    b.addEventListener('click', function () { setCust({ name: phone, phone: phone }); $('#custDlg').close(); });
+    li.appendChild(b); return li;
+  }
+  function addCustomer(payload) {
+    if (!cust) return;
+    if (cust.id) payload.customer_id = cust.id; else payload.loyalty_phone = cust.phone;
+  }
+  var custToken = 0;
+  async function searchCust() {
+    var q = $('#custQ').value.trim(), list = $('#custList'), err = $('#custErr'), mine = ++custToken; K.notice(err, '');
+    if (KO.isOffline()) {
+      list.textContent = '';
+      var p = cleanPhone(q);
+      if (p) list.appendChild(newCustRow(p));
+      return K.notice(err, 'You are offline. Type the full phone number. Points are added when the sale syncs.', 'err');
+    }
+    try {
+      var rows = [], digits = q.replace(/\D/g, '');
+      if (digits.length >= 9) { var one = await K.api('GET', '/customers/lookup?phone=' + encodeURIComponent(q)); if (one) rows = [one]; }
+      if (!rows.length) { var res = await K.api('GET', '/customers?limit=8' + (q ? '&q=' + encodeURIComponent(q) : '')); rows = Array.isArray(res) ? res : (res && res.rows) || []; }
+      if (mine !== custToken) return;
+      list.textContent = '';
+      rows.forEach(function (c) { list.appendChild(custRow(c)); });
+      if (!rows.length && cleanPhone(q)) list.appendChild(newCustRow(cleanPhone(q)));
+      else if (!rows.length) list.appendChild(K.el('li', q ? 'No customer found. Type their full phone number to add them.' : 'Type a phone number to start.', 'muted'));
+    } catch (ex) { if (mine === custToken) { list.textContent = ''; K.notice(err, KSafe(ex.message), 'err'); } }
+  }
+  $('#custBtn').addEventListener('click', function () {
+    $('#custQ').value = ''; $('#custNone').hidden = !cust; $('#custDlg').showModal(); searchCust(); setTimeout(function () { $('#custQ').focus(); }, 60);
+  });
+  var custTimer = null;
+  $('#custQ').addEventListener('input', function () { clearTimeout(custTimer); custTimer = setTimeout(searchCust, 250); });
+  $('#custNone').addEventListener('click', function () { setCust(null); $('#custDlg').close(); });
+
+  /* The points box inside the payment dialog. baseDue is what the sale costs before points. */
+  function paintLoyalty() {
+    var box = $('#loyBox'), show = loyaltyOn() && cust && !KO.isOffline() && maxPts() >= minPts();
+    box.hidden = !show;
+    if (!show) { redeemPts = 0; $('#redeemPts').value = ''; return; }
+    $('#loyInfo').textContent = cust.name + ' has ' + pts(cust.loyalty_points) + ' points (worth ' + K.money(ptsValue(cust.loyalty_points)) + '). Up to ' + pts(maxPts()) + ' can be used on this sale.';
+    $('#redeemPts').max = String(maxPts()); $('#redeemPts').disabled = false; $('#redeemMax').disabled = false;
+  }
+  function setRedeem(p, rewrite) {
+    p = Math.floor(Number(p) || 0); if (p < 0) p = 0;
+    var max = maxPts(); if (p > max) { p = max; rewrite = true; }
+    redeemPts = p; if (rewrite) $('#redeemPts').value = p ? String(p) : '';
+    due = round2(Math.max(baseDue - ptsValue(p), 0));
+    $('#loyValue').textContent = p ? (p < minPts() ? 'Use at least ' + pts(minPts()) + ' points, or none.' : 'Points take ' + K.money(ptsValue(p)) + ' off. The customer pays ' + K.money(due) + '.') : '';
+    paintDue(); if (method === 'cash') { $('#tendered').value = String(due); paintChange(); }
+    var zero = p > 0 && due <= 0.005;
+    $('#methods').hidden = zero;
+    if (zero) { $('#paneCash').hidden = true; $('#paneMpesa').hidden = true; $('#paneCard').hidden = true; $('#payGo').hidden = false; }
+    else { $('#paneCash').hidden = method !== 'cash'; $('#paneMpesa').hidden = method !== 'mpesa'; $('#paneCard').hidden = method !== 'card'; paintGo(); }
+  }
+  $('#redeemPts').addEventListener('input', function () { setRedeem(this.value, false); });
+  $('#redeemMax').addEventListener('click', function () { setRedeem(maxPts(), true); });
+
   /* ---------- payment ---------- */
   function setMethod(m) {
     method = m;
@@ -489,6 +587,7 @@
     if (!cart.length) return;
     if (pending && !(await abandonPending())) return;   /* an earlier M-Pesa prompt is still live: wait for it */
     due = KO.isOffline() ? localSale().total : total(); saleUuid = saleUuid || K.uuid();   /* offline there is no server to add tax, so total it here */
+    baseDue = due; redeemPts = 0; $('#redeemPts').value = ''; $('#loyValue').textContent = ''; $('#methods').hidden = false; paintLoyalty();
     $('#tendered').value = String(due); $('#mpRef').value = ''; $('#cardRef').value = '';
     $('#mpPhone').value = ''; $('#mpManual').open = false; K.notice($('#stkStatus'), ''); $('#stkGo').disabled = false; $('#mpPhone').disabled = false;
     paintDue(); setMethod('cash'); $('#payGo').disabled = false;
@@ -499,8 +598,10 @@
   $('#payForm').addEventListener('submit', async function (e) {
     e.preventDefault();
     var err = $('#payErr'), btn = $('#payGo'); K.notice(err, '');
-    var pay = { method: method, amount: due };
-    if (method === 'cash') {
+    var zeroDue = redeemPts > 0 && due <= 0.005;   /* points pay for the whole sale: nothing to collect */
+    if (redeemPts > 0 && redeemPts < minPts()) return K.notice(err, 'The fewest points that can be used on a sale is ' + pts(minPts()) + '. Use more, or none.', 'err');
+    var pay = zeroDue ? { method: 'points', amount: 0 } : { method: method, amount: due };
+    if (zeroDue) { /* nothing to collect */ } else if (method === 'cash') {
       var given = K.num($('#tendered').value);
       if (given + 0.005 < due) return K.notice(err, 'The cash received is less than the amount due.', 'err');
       pay.tendered = given;
@@ -512,9 +613,11 @@
 
     if (pending && !(await abandonPending())) return K.notice(err, 'An M-Pesa prompt is still waiting for the customer. Wait a moment, then try again.', 'err');
     btn.disabled = true; btn.textContent = 'Completing...';
-    var payload = { client_uuid: saleUuid || (saleUuid = K.uuid()), items: cart.map(function (l) { return { variant_id: l.variant_id, quantity: l.qty }; }), payments: [pay] };
+    var payload = { client_uuid: saleUuid || (saleUuid = K.uuid()), items: cart.map(function (l) { return { variant_id: l.variant_id, quantity: l.qty }; }), payments: zeroDue ? [] : [pay] };
     if ($('#note').value.trim()) payload.notes = $('#note').value.trim();
     if (terminal) payload.terminal_id = terminal.id;
+    addCustomer(payload);
+    if (redeemPts > 0 && !KO.isOffline()) payload.loyalty_redeem_points = redeemPts;
     try {
       /* Already know the server is out of reach? Skip the wait. Otherwise try it, and give up on a dead connection after 12 seconds
          (if the server did get the sale, the same client_uuid makes the later sync a harmless repeat). */
@@ -522,11 +625,15 @@
       var sale = await K.api('POST', '/sales', payload, hdr(), { timeout: 12000 });
       finish(sale, pay);
     } catch (ex) {
-      if (ex.offline) {
+      if (ex.offline && payload.loyalty_redeem_points) {
+        /* points are checked by the server, so they cannot be used on a sale saved offline */
+        redeemPts = 0; setRedeem(0, true); paintLoyalty();
+        K.notice(err, 'The connection dropped, so points cannot be used on this sale. Check the amount and complete the sale again.', 'err');
+      } else if (ex.offline) {
         await sellOffline(payload, pay, err);
       } else if (ex.code === 'payment_required' && ex.details && Number(ex.details.total) > 0) {
-        due = round2(ex.details.total); paintDue(); if (method === 'cash') $('#tendered').value = String(due); paintChange();
-        K.notice(err, 'The total is ' + K.money(due) + ' once tax is added. Check the amount and complete the sale again.', 'err');
+        due = round2(ex.details.total); baseDue = round2(due + ptsValue(redeemPts)); paintDue(); if (method === 'cash') $('#tendered').value = String(due); paintChange();
+        K.notice(err, 'The total is ' + K.money(due) + ' once tax' + (cust ? ', this customer\'s prices' : '') + ' and any points are applied. Check the amount and complete the sale again.', 'err');
       } else if (ex.code === 'shift_required') {
         $('#payDlg').close(); openShiftDialog('Your shop requires an open shift before selling.');
       } else {
@@ -676,7 +783,10 @@
         };
         if ($('#note').value.trim()) payload.notes = $('#note').value.trim();
         if (terminal) payload.terminal_id = terminal.id;
+        addCustomer(payload);
+        if (redeemPts > 0) payload.loyalty_redeem_points = redeemPts;
         var sale = await K.api('POST', '/sales', payload, hdr());
+        $('#redeemPts').disabled = true; $('#redeemMax').disabled = true;   /* the sale and its points are fixed once the prompt is sent */
         pending = { saleId: sale.id, total: Number(sale.total) || due, txId: null };
         due = pending.total; paintDue();
       }
@@ -709,10 +819,14 @@
     var paid = Number(sale.total) || due, change = pay.method === 'cash' ? Math.max(K.num(pay.tendered) - paid, 0) : 0;
     $('#doneTitle').textContent = local ? 'Sale saved offline' : 'Sale ' + (sale.sale_number || '') + ' complete';
     $('#doneAmt').textContent = K.money(paid);
-    $('#doneText').textContent = 'Paid by ' + (pay.method === 'mpesa' ? 'M-Pesa' : pay.method) + (local ? '. Saved on this device and sent to the server when the internet is back.' : '');
+    $('#doneText').textContent = (pay.method === 'points' ? 'Paid with loyalty points' : 'Paid by ' + (pay.method === 'mpesa' ? 'M-Pesa' : pay.method)) + (local ? '. Saved on this device and sent to the server when the internet is back.' : '');
+    var ly = sale.loyalty, lyEl = $('#doneLoyalty'), lyBits = [];
+    if (ly && Number(ly.redeemed) > 0) lyBits.push('Used ' + pts(ly.redeemed) + ' points');
+    if (ly && Number(ly.earned) > 0) lyBits.push('Earned ' + pts(ly.earned) + ' points');
+    lyEl.hidden = !lyBits.length; lyEl.textContent = lyBits.length ? lyBits.join('. ') + '. Balance: ' + pts(ly.balance) + ' points.' : '';
     var chg = $('#doneChange'); chg.hidden = !(change > 0.005); chg.textContent = 'Give change: ' + K.money(change);
     K.notice($('#doneErr'), '');
-    cart = []; saleUuid = null; buildGroups(); renderCats(); renderCart(); renderGrid();
+    cart = []; saleUuid = null; setCust(null); buildGroups(); renderCats(); renderCart(); renderGrid();
     $('#payDlg').close(); $('#doneDlg').showModal(); $('#newSale').focus();
     if (window.KPrinter && window.KPrinter.get().auto) $('#print').click();   /* "Print after every sale" in Printer settings */
   }

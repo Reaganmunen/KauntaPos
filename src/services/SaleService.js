@@ -16,6 +16,8 @@
  *  - Tenant settings read from tenants.settings (all optional):
  *      prices_include_tax (default true), allow_negative_stock, require_shift.
  *  - user may be null for system work (online orders); such calls are trusted.
+ *  - Loyalty points (LoyaltyService): loyalty_redeem_points on a till sale is taken off as a discount and the
+ *    points are deducted; a completed sale with a customer earns points; void and refund undo them.
  */
 const ApiError = require('../utils/ApiError');
 const { round2, round3 } = require('../utils/money');
@@ -27,6 +29,7 @@ const {
 } = require('../models');
 const InventoryService = require('./InventoryService');
 const PaymentService = require('./PaymentService');
+const LoyaltyService = require('./LoyaltyService');
 const KPromo = require('../../public/js/promo-engine');
 
 const EPS = 0.005;
@@ -176,9 +179,31 @@ async function applyPromotions(db, lines, { branchId, at }) {
   }
 }
 
-/** Spreads a whole-sale discount over the lines in proportion to what each line is worth. */
+/** Spreads a discount over the lines in proportion to what each line is still worth. Can be called more than once. */
+function spreadDiscount(lines, discount) {
+  if (!(discount > 0)) return;
+  const roomOf = (l) => round2(l.gross - l.own_discount - l.sale_discount);
+  const net = round2(lines.reduce((s, l) => s + roomOf(l), 0));
+  if (discount > net + EPS) throw ApiError.unprocessable('The discount is more than the sale total');
+
+  let left = discount;
+  lines.forEach((l, i) => {
+    const room = roomOf(l);
+    const share = i === lines.length - 1 ? left : Math.min(round2((discount * room) / (net || 1)), left);
+    const take = Math.min(share, room);
+    l.sale_discount = round2(l.sale_discount + take);
+    left = round2(left - take);
+  });
+}
+
+/** What the lines are worth before tax once offers and any whole-sale discount are taken off. */
+function netOf(lines) {
+  return round2(lines.reduce((s, l) => s + l.gross - l.own_discount - l.sale_discount, 0));
+}
+
+/** The whole-sale discount the cashier asked for, spread over the lines. */
 function allocateSaleDiscount(lines, body) {
-  const net = round2(lines.reduce((s, l) => s + l.gross - l.own_discount, 0));
+  const net = netOf(lines);
   let discount = 0;
   const amount = Number(body.discount_amount ?? body.discount);
   const percent = Number(body.discount_percent ?? body.discount_rate);
@@ -187,16 +212,7 @@ function allocateSaleDiscount(lines, body) {
     if (percent > 100) throw ApiError.unprocessable('A discount cannot be more than 100%');
     discount = round2((net * percent) / 100);
   }
-  if (discount <= 0) return;
-  if (discount > net + EPS) throw ApiError.unprocessable('The discount is more than the sale total');
-
-  let left = discount;
-  lines.forEach((l, i) => {
-    const room = round2(l.gross - l.own_discount);
-    const share = i === lines.length - 1 ? left : Math.min(round2((discount * room) / (net || 1)), left);
-    l.sale_discount = Math.min(share, room);
-    left = round2(left - l.sale_discount);
-  });
+  spreadDiscount(lines, discount);
 }
 
 /** Fills discount_amount, tax_amount and line_total for each line. */
@@ -284,7 +300,8 @@ async function applyIngredients(db, user, sale, needs) {
 /**
  * input: { branch_id, channel, client_uuid, items, payments, customer_id | customer_name/phone/kra_pin,
  *          service_type, table_id, covers, status: 'open', discount/discount_amount/discount_percent,
- *          notes, prescription, terminal_id, sold_at, offline, defer_stock, trusted }
+ *          notes, prescription, terminal_id, sold_at, offline, defer_stock, trusted,
+ *          loyalty_redeem_points (whole points of the chosen customer to use as a discount) }
  *
  * offline     the sale already happened: stock may go negative, a missing payment does not stop it.
  * defer_stock online orders: stock is held by a reservation and booked when the payment arrives.
@@ -320,6 +337,9 @@ async function create(db, user, input) {
   if (input.customer_id) {
     customer = await Customer.findById(db, input.customer_id);
     if (!customer) throw ApiError.unprocessable('That customer does not exist');
+  } else if (channel === 'pos' && input.loyalty_phone && LoyaltyService.configFrom(settings).enabled) {
+    // walk-in earning points by phone number. A bad number only means no points: never lose an offline sale over it.
+    customer = await Customer.findOrCreateByPhone(db, input.loyalty_phone, input.loyalty_name);
   }
 
   const shift = user ? await Shift.findOpenForUser(db, user.id) : null;
@@ -336,6 +356,17 @@ async function create(db, user, input) {
     await applyPromotions(db, lines, { branchId: branch.id, at });
   }
   allocateSaleDiscount(lines, input);
+
+  // ---- loyalty points used as a discount ----
+  const loyaltyCfg = LoyaltyService.configFrom(settings);
+  const redeem = await LoyaltyService.prepareRedeem(db, {
+    customer_id: customer ? customer.id : null,
+    points: input.loyalty_redeem_points,
+    net: netOf(lines),
+    cfg: loyaltyCfg,
+  });
+  if (redeem) spreadDiscount(lines, redeem.value);
+
   finishLines(lines, pricesIncludeTax);
   const totals = totalsOf(lines);
 
@@ -436,6 +467,8 @@ async function create(db, user, input) {
 
   const sale = await Sale.createWithItems(db, header, rows);
 
+  if (redeem) await LoyaltyService.recordRedeem(db, user, { customer_id: customer.id, sale, points: redeem.points, value: redeem.value });
+
   await InventoryService.applyOutflow(db, user, plan, stockLines, {
     branch_id: branch.id, reference_type: 'sale', reference_id: sale.id, note: sale.sale_number,
   });
@@ -466,7 +499,13 @@ async function create(db, user, input) {
 
   if (status === 'completed' && channel !== 'online') await queueEtims(db, sale.id, 'sale');
 
-  return { ...(await Sale.getFull(db, sale.id)), replayed: false };
+  if (status === 'completed') await LoyaltyService.earnForSale(db, user, sale.id, loyaltyCfg);
+
+  return {
+    ...(await Sale.getFull(db, sale.id)),
+    loyalty: await LoyaltyService.saleSummary(db, sale.id),
+    replayed: false,
+  };
 }
 
 // ---------- tabs ----------
@@ -570,6 +609,7 @@ async function afterPayment(db, user, saleId) {
   const completed = await Sale.update(db, sale.id, { status: 'completed' });
   if (sale.table_id) await DiningTable.setStatus(db, sale.table_id, 'cleaning');
   await queueEtims(db, sale.id, 'sale');
+  await LoyaltyService.earnForSale(db, user, sale.id);
   return completed;
 }
 
@@ -643,6 +683,10 @@ async function voidSale(db, user, saleId, reason) {
       created_by: user ? user.id : null, note: `Void ${sale.sale_number}`,
     });
   }
+
+  await LoyaltyService.reverseSale(db, user, {
+    sale_id: sale.id, customer_id: sale.customer_id, share: 1, note: `Void ${sale.sale_number}`,
+  });
 
   if (sale.table_id) {
     const { rows } = await db.query(`SELECT 1 FROM sales WHERE table_id = $1 AND status = 'open' AND id <> $2 LIMIT 1`, [sale.table_id, sale.id]);
@@ -836,6 +880,19 @@ async function refund(db, user, saleId, body) {
     }));
   }
   await Sale.refreshPaymentTotals(db, note.id);
+
+  // points: undo the refunded share of what this sale earned and used
+  if (orig.customer_id) {
+    const { rows: refunded } = await db.query(
+      `SELECT COALESCE(SUM(total), 0) AS total FROM sales
+        WHERE original_sale_id = $1 AND sale_type = 'credit_note' AND status <> 'void'`,
+      [orig.id]
+    );
+    const share = Number(orig.total) > EPS ? Number(refunded[0].total) / Number(orig.total) : 1;
+    await LoyaltyService.reverseSale(db, user, {
+      sale_id: orig.id, customer_id: orig.customer_id, share, note: `Refund ${note.sale_number}`,
+    });
+  }
 
   await queueEtims(db, note.id, 'credit_note');
   return Sale.getFull(db, note.id);

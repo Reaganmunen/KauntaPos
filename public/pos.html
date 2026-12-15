@@ -67,6 +67,7 @@
     <ul class="cart-lines" id="lines"></ul>
     <div class="cart-empty" id="cartEmpty"><span class="ic lg gold"><i class="ph ph-basket"></i></span><b>Start a sale</b><p class="muted">Tap the plus on a product, or scan a barcode.</p></div>
     <div class="cart-foot">
+      <div class="cust-row" id="custRow" hidden><button class="btn sm" id="custBtn" type="button"><i class="ph ph-user-plus"></i><span id="custText">Add customer</span></button><span class="muted" id="custPts"></span></div>
       <label class="fld note-fld" id="noteFld" hidden><span>Note for this sale</span><input type="text" id="note" maxlength="200" placeholder="Optional. Appears on the sale record." autocomplete="off"></label>
       <button class="link addnote" id="addNote" type="button" hidden>Add a note</button>
       <div class="sumrow"><span id="itemsLine">0 items</span><span class="num" id="sub">KES 0.00</span></div>
@@ -108,6 +109,11 @@
   <form method="dialog" class="dlg" id="payForm" novalidate>
     <div class="row"><h2 class="grow" id="payTitle">Take payment</h2><button class="icon-btn sm" id="payClose" type="button" aria-label="Close"><i class="ph ph-x"></i></button></div>
     <div class="pay-total"><span class="muted">Amount due</span><b class="num" id="dueAmt">KES 0.00</b></div>
+    <div class="form loy-box" id="loyBox" hidden>
+      <p class="muted" id="loyInfo"></p>
+      <div class="loy-in"><label class="fld"><span>Points to use</span><input type="number" id="redeemPts" min="0" step="1" inputmode="numeric" placeholder="0" autocomplete="off"></label><button class="btn" id="redeemMax" type="button">Use max</button></div>
+      <p class="muted" id="loyValue"></p>
+    </div>
     <div class="methods" id="methods" role="tablist" aria-label="Payment method">
       <button class="method" type="button" role="tab" data-m="cash" aria-selected="true"><span class="ic"><i class="ph ph-money"></i></span>Cash</button>
       <button class="method" type="button" role="tab" data-m="mpesa" aria-selected="false"><span class="ic"><i class="ph ph-device-mobile"></i></span>M-Pesa</button>
@@ -143,8 +149,19 @@
     <p class="done-amt num" id="doneAmt"></p>
     <p class="muted" id="doneText"></p>
     <p class="chg" id="doneChange" hidden></p>
+    <p class="muted" id="doneLoyalty" hidden></p>
     <p class="note err" id="doneErr" hidden></p>
     <div class="actions"><button class="btn" id="print" type="button"><i class="ph ph-printer"></i>Print receipt</button><button class="btn primary" id="newSale" type="button">New sale</button></div>
+  </div>
+</dialog>
+
+<dialog class="modal" id="custDlg" aria-labelledby="custTitle">
+  <div class="dlg">
+    <div class="row"><h2 class="grow" id="custTitle">Customer</h2><button class="icon-btn sm" type="button" data-close aria-label="Close"><i class="ph ph-x"></i></button></div>
+    <div class="search"><i class="ph ph-magnifying-glass"></i><input type="search" id="custQ" placeholder="Phone number or name" autocomplete="off" aria-label="Find a customer"></div>
+    <p class="note err" id="custErr" hidden></p>
+    <ul class="cust-list" id="custList"></ul>
+    <div class="actions"><button class="btn" id="custNone" type="button" hidden>Remove customer</button></div>
   </div>
 </dialog>
 

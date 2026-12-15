@@ -38,6 +38,7 @@ module.exports = {
   // people
   Customer: require('./Customer'),
   CustomerLedger: require('./CustomerLedger'),
+  LoyaltyTransaction: require('./LoyaltyTransaction'),
   Supplier: require('./Supplier'),
 
   // inventory and purchasing

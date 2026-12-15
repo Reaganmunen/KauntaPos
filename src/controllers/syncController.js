@@ -13,6 +13,7 @@ const { publicError } = require('../middleware/errorHandler');
 const { run, branchId, isRestricted } = require('../utils/context');
 const { assertSaleRights } = require('../utils/saleGuards');
 const SaleService = require('../services/SaleService');
+const LoyaltyService = require('../services/LoyaltyService');
 const KScale = require('../../public/js/scale-barcode');
 const { Promotion } = require('../models');
 
@@ -121,6 +122,7 @@ exports.catalog = asyncHandler(async (req, res) => {
       scale_barcode: scale.ok ? scale.config : { ...scale.config, enabled: false },
       // what the till needs to price a sale and print a receipt without the server (offline selling)
       pricing: { prices_include_tax: settings.prices_include_tax !== false, vat_registered: Boolean(tenant.vat_registered) },
+      loyalty: LoyaltyService.configFrom(settings),
       business: {
         name: tenant.name,
         logo_url: tenant.logo_url,
@@ -143,6 +145,7 @@ exports.catalog = asyncHandler(async (req, res) => {
     scale_barcode: data.scale_barcode,    // how this shop's scale prints price/weight labels
     promotions: data.promotions,          // offers the till prices by itself (see public/js/promo-engine.js)
     pricing: data.pricing,                // tax settings, so the till can total a sale offline
+    loyalty: data.loyalty,                // points rules, so the till can show what points are worth
     business: data.business,              // shop details for receipts printed offline
     items: data.rows,
   });

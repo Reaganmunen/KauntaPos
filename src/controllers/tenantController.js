@@ -11,6 +11,7 @@ const { audit } = require('../utils/audit');
 const { Tenant, TenantFeature, TenantDomain, SubscriptionPayment, Plan } = require('../models');
 const { invalidateTenant } = require('../utils/contextCache');
 const OnboardingService = require('../services/OnboardingService');
+const LoyaltyService = require('../services/LoyaltyService');
 const KScale = require('../../public/js/scale-barcode');
 const { planFor, usage } = require('../utils/limits');
 const {
@@ -66,6 +67,7 @@ exports.mergeSettings = asyncHandler(async (req, res) => {
     if (!checked.ok) throw ApiError.unprocessable(checked.error, undefined, 'invalid_scale_barcode');
     patch.scale_barcode = checked.config;
   }
+  if (patch.loyalty !== undefined) patch.loyalty = LoyaltyService.validateConfig(patch.loyalty);
   const tenant = await run(req, async (db) => {
     const updated = await Tenant.mergeSettings(db, req.tenantId, patch);
     await audit(db, req, 'tenant.settings', 'tenant', req.tenantId, { after: patch });
